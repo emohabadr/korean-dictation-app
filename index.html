@@ -140,8 +140,12 @@
       <section id="viewLessonsBook" class="hidden">
         <div id="sbIndexView">
           <div class="panel-card" style="padding:12px 14px;">
-            <h2 style="margin-bottom:3px;">📖 دروس كتاب الطالب (`Student's Book 2B`)</h2>
-            <div style="font-size:12px; color:var(--muted);">كل الـ 18 درس جاهزين بالكامل: الكلمات الجديدة + الحوارات والنصوص + سكريبت الاستماع + قاعدتين كل درس!</div>
+            <h2 style="margin-bottom:3px;">📖 دروس كتاب الطالب (Student's Book 2B)</h2>
+            <div style="font-size:12px; color:var(--muted);">دروس <strong>-1</strong> فيها (كلمات + محادثة + استماع) • دروس <strong>-2</strong> فيها (كلمات + قراءة 읽기 1&amp;2 + كتابة + ثقافة)!</div>
+          </div>
+          <div class="quick-pdfs">
+            <a class="pdf-tile primary" href="https://drive.google.com/file/d/1dVn8cNNejPJK0Qz3O13QiWwhSzOQQNyx/view" target="_blank" rel="noopener">📕 Student's Book PDF (بالصوتيات)</a>
+            <a class="pdf-tile" href="https://drive.google.com/file/d/18rPnn3aoFdPUtZSdgP8fdsc2SDUcocq4/view" target="_blank" rel="noopener">📗 Grammar Book PDF</a>
           </div>
           <div class="search-wrap"><input id="sbSearch" class="input" type="search" placeholder="ابحث باسم درس أو كلمة كوري أو مصري..." /></div>
           <div id="sbDirectory"></div>
@@ -180,7 +184,7 @@
               <button class="filter-chip" data-sk="writing">✍️ كتابة</button>
               <button class="filter-chip" data-sk="culture">🇰🇷 ثقافة ونطق</button>
             </div>
-            <div class="edit-hint">💡 اضغط على رقم أي جملة لتصنيفها صعبة 🔴، واضغط على أزرار السيناريو الملونة لتبديل الجمل فورًا!</div>
+            <div class="edit-hint">💡 النص الكوري بيظهر كامل فوق وتحته الترجمة بالمصري على طول — اضغط <strong>🔴 صعب</strong> لحفظ النص في بنك المراجعة، أو <strong>🔀 سطر بسطر</strong> لو حابب تقسّمه جملة جملة، واضغط على أزرار السيناريو الملونة لتبديل الحوار فورًا!</div>
             <div class="quiz-pills">
               <button class="btn btn-sm" id="btnSbHideKr">🙈 إخفاء الكوري</button>
               <button class="btn btn-sm" id="btnSbHideAr">🙈 إخفاء المصري</button>
@@ -208,9 +212,10 @@
       <!-- ==================== TAB 3: WORKBOOK (الورك بوك + سكريبت الاستماع + اختبارات المراجعة) ==================== -->
       <section id="viewWorkbook" class="hidden">
         <div class="panel-card" style="padding:12px 14px;">
-          <h2 style="margin-bottom:3px;">📘 كتاب الورك بوك والمراجعات (`Workbook 2B`)</h2>
-          <div style="font-size:12px; color:var(--muted);">تمارين الـ 18 درس + بنك الإجابات (`모범 답안`) + سكريبت الاستماع (`듣기 지문`) + اختبارات `복습 4 / 5 / 6`!</div>
+          <h2 style="margin-bottom:3px;">📘 كتاب الورك بوك والمراجعات (Workbook 2B)</h2>
+          <div style="font-size:12px; color:var(--muted);">تمارين الـ 18 درس + بنك الإجابات (모범 답안) + سكريبت الاستماع (듣기 지문) + اختبارات 복습 4 / 5 / 6!</div>
         </div>
+        <a class="pdf-tile primary" style="margin-bottom:10px;" href="https://drive.google.com/file/d/1fleZCZIt5FCcMWaPiwk8-LfdLINjzo79/view" target="_blank" rel="noopener">📘 فتح كتاب Workbook PDF الأصلي (بالصوتيات)</a>
 
         <div class="subtab-bar" id="wbMainSubTabs">
           <button class="subtab-btn active" data-wbt="exercises">📝 التمارين والإجابات</button>
@@ -323,8 +328,8 @@
         <div class="panel-card" style="padding:12px 14px;">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
             <div>
-              <h2 style="margin-bottom:2px;">🗣️ بنك المحادثة (`말하기`)</h2>
-              <div id="speakingStatsSub" style="font-size:12px; color:var(--muted);">212 سؤال من كتاب الطالب + مراجعات الورك بوك (`복습 4 / 5 / 6`) — كل سؤال بإجابتين (سهلة + متقدمة بقواعد 2B)!</div>
+              <h2 style="margin-bottom:2px;">🗣️ بنك المحادثة (말하기)</h2>
+              <div id="speakingStatsSub" style="font-size:12px; color:var(--muted);">212 سؤال من كتاب الطالب + مراجعات الورك بوك (복습 4 / 5 / 6) — كل سؤال بإجابتين (سهلة + متقدمة بقواعد 2B)!</div>
             </div>
             <button id="btnSpeakingHideAns" class="btn btn-sm">🙈 إخفاء الإجابات (تدرّب)</button>
           </div>
@@ -350,7 +355,7 @@
       <!-- ==================== TAB 5: GRAMMAR BOOK (كل الـ 35 قاعدة) ==================== -->
       <section id="viewGrammar" class="hidden">
         <div class="panel-card" style="padding:12px 14px;">
-          <h2 style="margin-bottom:3px;">📐 كتاب القواعد (`문법과 표현 2B`)</h2>
+          <h2 style="margin-bottom:3px;">📐 كتاب القواعد (문법과 표현 2B)</h2>
           <div id="grammarStatsSub" style="font-size:12px; color:var(--muted);">35 قاعدة كاملة من الوحدة 10 لـ 18 مشروحة بالمصري</div>
         </div>
         <div class="chip-row" id="grammarFilterChips">
@@ -370,7 +375,7 @@
         <div class="panel-card" style="padding:12px 14px;">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
             <div>
-              <h2 style="color:var(--red); margin-bottom:2px;">🔴 بنك المراجعة الشامل (`복습 노트`)</h2>
+              <h2 style="color:var(--red); margin-bottom:2px;">🔴 بنك المراجعة الشامل (복습 노트)</h2>
               <div id="reviewBankSub" style="font-size:12px; color:var(--muted);">كل النقاط الصعبة من كل أقسام التطبيق في مكان واحد</div>
             </div>
             <button id="btnBankHideKr" class="btn btn-sm">🙈 إخفاء الكوري</button>
@@ -401,6 +406,11 @@
             <a id="setDriveFolder" class="btn btn-full" href="#" target="_blank" rel="noopener">📁 فتح فولدر Google Drive</a>
             <a id="setNotebookPdf" class="btn btn-primary btn-full" href="#" target="_blank" rel="noopener">📄 التقرير المجمّع للإملاء PDF</a>
             <a id="setWrongPdf" class="btn btn-danger btn-full" href="#" target="_blank" rel="noopener">🔴 ملخص أخطاء الإملاء PDF</a>
+            <hr style="border:none; border-top:1px solid var(--border); margin:4px 0;" />
+            <a class="btn btn-full" href="https://drive.google.com/file/d/1dVn8cNNejPJK0Qz3O13QiWwhSzOQQNyx/view" target="_blank" rel="noopener">📕 SNU Korean 2B Student's Book PDF (بالصوتيات)</a>
+            <a class="btn btn-full" href="https://drive.google.com/file/d/1fleZCZIt5FCcMWaPiwk8-LfdLINjzo79/view" target="_blank" rel="noopener">📘 SNU Korean 2B Workbook PDF (بالصوتيات)</a>
+            <a class="btn btn-full" href="https://drive.google.com/file/d/18rPnn3aoFdPUtZSdgP8fdsc2SDUcocq4/view" target="_blank" rel="noopener">📗 SNU Korean 2B Grammar Book PDF</a>
+            <hr style="border:none; border-top:1px solid var(--border); margin:4px 0;" />
             <a class="btn btn-full" href="https://t.me/emohabadr_snu2b_bot" target="_blank" rel="noopener">✈️ بوت تيليجرام (@emohabadr_snu2b_bot)</a>
             <button id="btnInstallSettings" class="btn btn-full hidden">📲 تثبيت التطبيق على الشاشة الرئيسية</button>
             <button id="btnCopyMagicLink" class="btn btn-full">🔗 نسخ رابط الدخول السريع لجهاز تاني</button>

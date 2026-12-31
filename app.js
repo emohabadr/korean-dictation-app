@@ -25,6 +25,7 @@ const EMPTY_HUB = {
   lessonTexts: {},
   vocabFlags: {},       // "10-1::설명하다" -> "hard" | "ok"
   textLineFlags: {},    // "10-1::0::2" -> "hard" | "review" | "ok"
+  textBlockFlags: {},   // "10-2::0" -> "hard" | ""
   wbFlags: {},          // "wb_10-1_1" -> "hard"
   speakingFlags: {},    // "sp_..." -> "hard"
   speakingOverrides: {},// "sp_..." -> { easyKr?, easyAr?, hideEasy?, advKr?, advAr?, hideAdv?, customAnswers?: [{kr, ar}] }
@@ -57,6 +58,7 @@ const state = {
   activeSbSub: 'vocab',
   sbSkillFilter: 'all',
   activeScenarios: {},  // "10-1::0" -> -1 (Original) | 0 | 1 | 2
+  lineByLineBlocks: {}, // "10-2::0" or "wb::rev4::0" -> true for line-by-line mode (default false = Full-Flow!)
   // Workbook
   activeWbSub: 'exercises',
   wbListenRev: 'rev4',
@@ -443,10 +445,14 @@ function renderSbDirectory() {
       const vCnt = (data.vocab || []).length;
       const tCnt = (data.texts || []).length;
       const gCnt = window.SNU2B_DATA.grammar.filter((g) => g.lessonId === code).length;
+      const skillHint = code.endsWith('-2')
+        ? '📰 قراءة (읽기 1&2) • ✍️ كتابة • 🇰🇷 ثقافة'
+        : '💬 محادثة • 🎧 استماع';
       return `<div class="lesson-card" data-sbcode="${code}">
         <div style="min-width:0;">
           <div class="lesson-title">${escapeHtml(info.lesson)}</div>
-          <div class="lesson-sub">🔤 ${vCnt} كلمة • 📜 ${tCnt} نصوص وسكريبت • 📐 ${gCnt} قواعد</div>
+          <div class="lesson-sub">🔤 ${vCnt} كلمة • 📜 ${tCnt} نصوص • 📐 ${gCnt} قواعد</div>
+          <div class="lesson-sub" style="color:var(--teal); font-weight:700; margin-top:2px;">${skillHint}</div>
         </div>
         <div class="score-badge">${code}</div>
       </div>`;
@@ -507,8 +513,10 @@ function renderSbLessonView() {
     const fl = vFlags[key] || '';
     const dot = fl === 'hard' ? '🔴' : fl === 'ok' ? '🟢' : '⚪';
     return `<div class="vocab-card ${fl ? 'flag-' + fl : ''}" data-vkey="${escapeHtml(key)}">
-      <span class="vocab-dot">${dot}</span>
-      <div class="vocab-kr">${escapeHtml(v.kr)}</div>
+      <div class="vocab-top">
+        <div class="vocab-kr">${escapeHtml(v.kr)}</div>
+        <span class="vocab-dot">${dot}</span>
+      </div>
       <div class="vocab-ar">${escapeHtml(v.ar)}</div>
     </div>`;
   }).join('') || '<div class="panel-card">لا توجد كلمات مسجلة.</div>';
@@ -533,6 +541,7 @@ function renderSbLessonView() {
 
   // 2) TEXTS, DIALOGUES, 3-SCENARIO COLOR TABLES, READING, WRITING, LISTENING, CULTURE
   const lineFlags = state.hub.textLineFlags || {};
+  const blockFlags = state.hub.textBlockFlags || {};
   const texts = [...(sbData.texts || [])];
   const customLines = (state.hub.lessonTexts && state.hub.lessonTexts[code] && state.hub.lessonTexts[code].lines) || [];
   if (customLines.length) {
@@ -546,6 +555,18 @@ function renderSbLessonView() {
     return sk === skf;
   });
 
+  const sibCode = code.endsWith('-1') ? code.replace(/-1$/, '-2') : code.endsWith('-2') ? code.replace(/-2$/, '-1') : '';
+  const sibEmptyHtml = sibCode && state.curriculum[sibCode]
+    ? `<div class="panel-card" style="text-align:center;">
+        <div style="font-size:13.5px; color:var(--muted); margin-bottom:10px; line-height:1.6;">
+          ${code.endsWith('-1')
+            ? `نصوص القراءة (읽기 1&amp;2) والكتابة والثقافة في الوحدة دي موجودة في الدرس <strong>${sibCode}</strong>!`
+            : `نصوص المحادثة والاستماع الأساسية في الوحدة دي موجودة في الدرس <strong>${sibCode}</strong>!`}
+        </div>
+        <button type="button" class="btn btn-primary btn-jump-sibling" data-sib="${sibCode}" data-sk="${skf}">➡️ افتح الدرس ${sibCode} على طول</button>
+      </div>`
+    : '<div class="panel-card" style="text-align:center; color:var(--muted);">مفيش نصوص في المهارة دي جوه الدرس ده.</div>';
+
   $('sbTextsBox').innerHTML = visibleTexts.length ? visibleTexts.map(({ t, origIdx }) => {
     const sk = t.skill || (t.kind === 'dialogue' ? 'speaking' : t.kind || 'speaking');
     const kLabel = sk === 'listening' ? '🎧 استماع' : sk === 'reading' ? '📰 قراءة' : sk === 'writing' ? '✍️ كتابة' : sk === 'culture' ? '🇰🇷 ثقافة ونطق' : sk === 'custom' ? '⭐ إضافاتك' : '💬 محادثة';
@@ -553,6 +574,10 @@ function renderSbLessonView() {
     const hasScenarios = Array.isArray(t.scenarios) && t.scenarios.length > 0;
     const activeScIdx = hasScenarios && state.activeScenarios[scKey] !== undefined ? state.activeScenarios[scKey] : -1;
     const activeScObj = activeScIdx >= 0 ? t.scenarios[activeScIdx] : null;
+    const isBlockHard = blockFlags[scKey] === 'hard';
+    const isLineMode = !!state.lineByLineBlocks[scKey];
+    const lines = t.lines || [];
+    const isDialogue = lines.some((ln) => ln.speaker) || sk === 'speaking';
 
     const imgHtml = t.pageImg ? `
       <div class="book-img-strip">
@@ -562,20 +587,33 @@ function renderSbLessonView() {
         </div>
       </div>` : '';
 
-    const linesHtml = (t.lines || []).map((ln, lIdx) => {
-      const fKey = `${code}::${origIdx}::${lIdx}`;
-      const fl = lineFlags[fKey] || 'normal';
-      const icon = fl === 'hard' ? '🔴' : fl === 'review' ? '🟡' : fl === 'ok' ? '🟢' : String(lIdx + 1);
-      const krHtml = renderSlottedText(ln.kr, activeScObj, 'kr');
-      const arHtml = renderSlottedText(ln.ar, activeScObj, 'ar');
-      return `<div class="sentence-item flag-${fl}" data-fkey="${fKey}">
-        <div class="sent-num">${icon}</div>
-        <div class="sent-body">
-          <div class="sent-kr">${ln.speaker ? `<span class="sent-speaker">${escapeHtml(ln.speaker)}</span>` : ''}${krHtml}</div>
-          <div class="sent-ar">${arHtml}</div>
-        </div>
-      </div>`;
-    }).join('');
+    let bodyHtml = '';
+    if (!isLineMode) {
+      if (isDialogue) {
+        const krLines = lines.map((ln) => `<div class="dlg-line">${ln.speaker ? `<span class="sent-speaker">${escapeHtml(ln.speaker)}</span>` : ''}${renderSlottedText(ln.kr, activeScObj, 'kr')}</div>`).join('');
+        const arLines = lines.map((ln) => `<div class="dlg-line">${ln.speaker ? `<span class="sent-speaker">${escapeHtml(ln.speaker)}</span>` : ''}${renderSlottedText(ln.ar, activeScObj, 'ar')}</div>`).join('');
+        bodyHtml = `<div class="full-kr-box">${krLines}</div><div class="full-ar-box">${arLines}</div>`;
+      } else {
+        const krParagraph = lines.map((ln) => renderSlottedText(ln.kr, activeScObj, 'kr')).join(' ');
+        const arParagraph = lines.map((ln) => renderSlottedText(ln.ar, activeScObj, 'ar')).join(' ');
+        bodyHtml = `<div class="full-kr-box">${krParagraph}</div><div class="full-ar-box">${arParagraph}</div>`;
+      }
+    } else {
+      bodyHtml = lines.map((ln, lIdx) => {
+        const fKey = `${code}::${origIdx}::${lIdx}`;
+        const fl = lineFlags[fKey] || 'normal';
+        const icon = fl === 'hard' ? '🔴' : fl === 'review' ? '🟡' : fl === 'ok' ? '🟢' : String(lIdx + 1);
+        const krHtml = renderSlottedText(ln.kr, activeScObj, 'kr');
+        const arHtml = renderSlottedText(ln.ar, activeScObj, 'ar');
+        return `<div class="sentence-item flag-${fl}" data-fkey="${fKey}">
+          <div class="sent-num">${icon}</div>
+          <div class="sent-body">
+            <div class="sent-kr">${ln.speaker ? `<span class="sent-speaker">${escapeHtml(ln.speaker)}</span>` : ''}${krHtml}</div>
+            <div class="sent-ar">${arHtml}</div>
+          </div>
+        </div>`;
+      }).join('');
+    }
 
     let scenariosHtml = '';
     if (hasScenarios) {
@@ -604,19 +642,55 @@ function renderSbLessonView() {
         </div>`;
     }
 
-    return `<div class="text-block">
-      <div class="text-block-head"><div class="text-block-title kr-ltr">${escapeHtml(t.title)}</div><span class="kind-pill ${sk}">${kLabel}</span></div>
+    return `<div class="text-block ${isBlockHard ? 'flag-hard' : ''}">
+      <div class="text-block-head">
+        <div class="text-block-title kr-ltr">${escapeHtml(t.title)}</div>
+        <div class="text-block-acts">
+          <span class="kind-pill ${sk}">${kLabel}</span>
+          <button type="button" class="mini-act btn-blk-flag" data-bkey="${scKey}">${isBlockHard ? '🔴 صعب' : '⚪ صعب'}</button>
+          <button type="button" class="mini-act btn-blk-mode" data-bkey="${scKey}">${isLineMode ? '📄 نص كامل' : '🔀 سطر بسطر'}</button>
+        </div>
+      </div>
       ${imgHtml}
-      ${linesHtml}
+      ${bodyHtml}
       ${scenariosHtml}
     </div>`;
-  }).join('') : '<div class="panel-card" style="text-align:center; color:var(--muted);">مفيش نصوص في المهارة دي جوه الدرس ده (جرب الدرس التاني من نفس الوحدة أو اختار «الكل»).</div>';
+  }).join('') : sibEmptyHtml;
 
   $('sbTextsBox').querySelectorAll('.book-img-thumb').forEach((el) => el.addEventListener('click', () => openLightbox('./' + el.dataset.zoom)));
   $('sbTextsBox').querySelectorAll('[data-sckey]').forEach((el) => {
     el.addEventListener('click', () => {
       state.activeScenarios[el.dataset.sckey] = Number(el.dataset.scidx);
       renderSbLessonView();
+    });
+  });
+  $('sbTextsBox').querySelectorAll('.btn-blk-flag').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const bk = btn.dataset.bkey;
+      if (!state.hub.textBlockFlags) state.hub.textBlockFlags = {};
+      state.hub.textBlockFlags[bk] = state.hub.textBlockFlags[bk] === 'hard' ? '' : 'hard';
+      saveHubCloud();
+      renderSbLessonView();
+      renderReviewBank();
+    });
+  });
+  $('sbTextsBox').querySelectorAll('.btn-blk-mode').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const bk = btn.dataset.bkey;
+      state.lineByLineBlocks[bk] = !state.lineByLineBlocks[bk];
+      renderSbLessonView();
+    });
+  });
+  $('sbTextsBox').querySelectorAll('.btn-jump-sibling').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const targetCode = btn.dataset.sib;
+      const targetSk = btn.dataset.sk || 'all';
+      state.selectedSbCode = targetCode;
+      state.sbSkillFilter = targetSk;
+      $('sbSkillChips').querySelectorAll('.filter-chip').forEach((x) => x.classList.toggle('active', x.dataset.sk === targetSk));
+      switchSbSub('texts');
+      renderSbLessonView();
+      window.scrollTo({ top: 0 });
     });
   });
   $('sbTextsBox').querySelectorAll('.sent-num').forEach((numEl) => {
@@ -631,7 +705,7 @@ function renderSbLessonView() {
       renderReviewBank();
     });
   });
-  $('sbTextsBox').querySelectorAll('.sent-kr, .sent-ar').forEach((el) => el.addEventListener('click', () => el.classList.toggle('revealed')));
+  $('sbTextsBox').querySelectorAll('.sent-kr, .sent-ar, .full-kr-box, .full-ar-box').forEach((el) => el.addEventListener('click', () => el.classList.toggle('revealed')));
 
   // 3) LESSON GRAMMAR (The exact 2 grammar points of this lesson!)
   const lessonGrammars = window.SNU2B_DATA.grammar.filter((g) => g.lessonId === code);
@@ -697,20 +771,41 @@ function renderWbExercises() {
 
 function renderWbListening() {
   const tracks = (BOOKS().reviewListening && BOOKS().reviewListening[state.wbListenRev]) || [];
-  $('wbListeningBox').innerHTML = tracks.map((tr) => `
-    <div class="text-block">
-      <div class="text-block-head"><div class="text-block-title">${escapeHtml(tr.title)}</div><span class="kind-pill listening">🎧 듣기 지문</span></div>
-      ${(tr.lines || []).map((ln, idx) => `
-        <div class="sentence-item flag-normal">
-          <div class="sent-num">${idx + 1}</div>
-          <div class="sent-body">
-            <div class="sent-kr">${ln.speaker ? `<span class="sent-speaker">${escapeHtml(ln.speaker)}</span>` : ''}${escapeHtml(ln.kr)}</div>
-            <div class="sent-ar">${escapeHtml(ln.ar)}</div>
-          </div>
-        </div>`).join('')}
-    </div>`).join('') || '<div class="panel-card">لا توجد نصوص استماع.</div>';
+  $('wbListeningBox').innerHTML = tracks.map((tr, tIdx) => {
+    const wKey = `wb::${state.wbListenRev}::${tIdx}`;
+    const isLineMode = !!state.lineByLineBlocks[wKey];
+    const lines = tr.lines || [];
+    const bodyHtml = !isLineMode
+      ? `<div class="full-kr-box">${lines.map((ln) => `<div class="dlg-line">${ln.speaker ? `<span class="sent-speaker">${escapeHtml(ln.speaker)}</span>` : ''}${escapeHtml(ln.kr)}</div>`).join('')}</div>
+         <div class="full-ar-box">${lines.map((ln) => `<div class="dlg-line">${ln.speaker ? `<span class="sent-speaker">${escapeHtml(ln.speaker)}</span>` : ''}${escapeHtml(ln.ar)}</div>`).join('')}</div>`
+      : lines.map((ln, idx) => `
+          <div class="sentence-item flag-normal">
+            <div class="sent-num">${idx + 1}</div>
+            <div class="sent-body">
+              <div class="sent-kr">${ln.speaker ? `<span class="sent-speaker">${escapeHtml(ln.speaker)}</span>` : ''}${escapeHtml(ln.kr)}</div>
+              <div class="sent-ar">${escapeHtml(ln.ar)}</div>
+            </div>
+          </div>`).join('');
 
-  $('wbListeningBox').querySelectorAll('.sent-kr, .sent-ar').forEach((el) => el.addEventListener('click', () => el.classList.toggle('revealed')));
+    return `<div class="text-block">
+      <div class="text-block-head">
+        <div class="text-block-title kr-ltr">${escapeHtml(tr.title)}</div>
+        <div class="text-block-acts">
+          <span class="kind-pill listening">🎧 듣기 지문</span>
+          <button type="button" class="mini-act btn-wb-mode" data-wkey="${wKey}">${isLineMode ? '📄 نص كامل' : '🔀 سطر بسطر'}</button>
+        </div>
+      </div>
+      ${bodyHtml}
+    </div>`;
+  }).join('') || '<div class="panel-card">لا توجد نصوص استماع.</div>';
+
+  $('wbListeningBox').querySelectorAll('.btn-wb-mode').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.lineByLineBlocks[btn.dataset.wkey] = !state.lineByLineBlocks[btn.dataset.wkey];
+      renderWbListening();
+    });
+  });
+  $('wbListeningBox').querySelectorAll('.sent-kr, .sent-ar, .full-kr-box, .full-ar-box').forEach((el) => el.addEventListener('click', () => el.classList.toggle('revealed')));
 }
 
 function getQuestionsForBlock(blockId) {
@@ -1110,8 +1205,14 @@ function renderReviewBank() {
 
   if (f === 'all' || f === 'texts') {
     const lineFlags = state.hub.textLineFlags || {};
+    const blockFlags = state.hub.textBlockFlags || {};
     Object.keys(sb).forEach((code) => {
       (sb[code].texts || []).forEach((t, tIdx) => {
+        if (blockFlags[`${code}::${tIdx}`] === 'hard') {
+          const fullKr = (t.lines || []).map((ln) => (ln.speaker ? `${ln.speaker}: ` : '') + stripSlots(ln.kr)).join(' ');
+          const fullAr = (t.lines || []).map((ln) => stripSlots(ln.ar)).join(' ');
+          items.push({ type: '📖 نص كامل صعب', kr: fullKr, ar: fullAr, src: `${code} • ${t.title}` });
+        }
         (t.lines || []).forEach((ln, lIdx) => {
           const fl = lineFlags[`${code}::${tIdx}::${lIdx}`];
           if (fl === 'hard' || fl === 'review') {

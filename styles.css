@@ -293,22 +293,68 @@ html, body {
 .hide-ar .sent-ar, .hide-ar .vocab-ar { filter: blur(6px); cursor: pointer; }
 .hide-ar .sent-ar.revealed, .hide-ar .vocab-ar.revealed { filter: none; }
 .only-wrong .sentence-item:not(.wrong):not(.flag-hard) { display: none; }
+.only-wrong .text-block:not(.flag-hard):not(:has(.sentence-item.flag-hard)) { display: none; }
 
-/* Vocab Grid */
-.vocab-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+/* Vocab Grid — Flex top row prevents status dot from EVER overlapping Korean text */
+.vocab-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(152px, 1fr)); gap: 8px; }
 .vocab-card {
   background: #fff;
   border: 1.5px solid var(--border);
   border-radius: 12px;
   padding: 10px 11px;
   cursor: pointer;
-  position: relative;
 }
 .vocab-card.flag-hard { background: var(--red-soft); border-color: var(--red-border); }
 .vocab-card.flag-ok { background: var(--green-soft); border-color: #b7e4c5; }
-.vocab-kr { font-family: "Noto Sans KR", sans-serif; font-weight: 800; font-size: 15px; color: var(--teal-dark); direction: ltr; text-align: left; }
-.vocab-ar { font-size: 13px; color: var(--text); margin-top: 5px; line-height: 1.4; }
-.vocab-dot { position: absolute; top: 8px; left: 8px; font-size: 13px; }
+.vocab-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  direction: ltr;
+}
+.vocab-kr { font-family: "Noto Sans KR", sans-serif; font-weight: 800; font-size: 14.5px; color: var(--teal-dark); direction: ltr; text-align: left; line-height: 1.35; flex: 1; min-width: 0; word-break: keep-all; }
+.vocab-ar { font-size: 13px; color: var(--text); margin-top: 6px; line-height: 1.45; direction: rtl; text-align: right; }
+.vocab-dot { flex-shrink: 0; font-size: 13px; line-height: 1.2; }
+
+/* Full-Flow Reading Block (Complete Korean Block -> Complete Egyptian Arabic Block) */
+.full-kr-box {
+  direction: ltr;
+  text-align: left;
+  font-family: "Noto Sans KR", sans-serif;
+  font-weight: 700;
+  font-size: 14.5px;
+  line-height: 1.75;
+  color: var(--text);
+  background: #f8fbfa;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 12px 13px;
+  margin-bottom: 8px;
+}
+.full-kr-box .dlg-line { margin-bottom: 5px; }
+.full-kr-box .dlg-line:last-child { margin-bottom: 0; }
+.full-ar-box {
+  direction: rtl;
+  text-align: right;
+  font-size: 14px;
+  line-height: 1.8;
+  color: #263633;
+  background: #ffffff;
+  border: 1px solid #e1ebe9;
+  border-right: 3.5px solid var(--teal);
+  border-radius: 11px;
+  padding: 11px 13px;
+}
+.full-ar-box .dlg-line { margin-bottom: 5px; }
+.full-ar-box .dlg-line:last-child { margin-bottom: 0; }
+.hide-kr .full-kr-box { filter: blur(6px); cursor: pointer; }
+.hide-kr .full-kr-box.revealed { filter: none; }
+.hide-ar .full-ar-box { filter: blur(6px); cursor: pointer; }
+.hide-ar .full-ar-box.revealed { filter: none; }
+.text-block.flag-hard { border-color: var(--red-border); background: #fffafa; }
+.text-block-acts { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.text-block-acts .mini-act { background: #f3f8f7; border: 1px solid var(--border); color: var(--text); }
 
 /* Text Section Block */
 .text-block { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; margin-bottom: 11px; }
