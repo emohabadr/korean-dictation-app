@@ -24,7 +24,7 @@
     <div class="lock-card">
       <div class="lock-logo"><span>받아</span><span style="font-size:12px; opacity:0.9;">2B</span></div>
       <h1>서울대 한국어+ 2B</h1>
-      <p>مساعدك الشامل للإملاء والقواعد والنصوص والاختبارات — متزامن مع Google Drive واللابتوب وتيليجرام.</p>
+      <p>كتاب الطالب + الورك بوك + الجرامر + الإملاء + بنك المحادثة — كله في تطبيق واحد متزامن مع Google Drive واللابتوب وتيليجرام.</p>
       <label class="field-label" for="setupApi">رابط السيرفر (Apps Script URL)</label>
       <input id="setupApi" class="input input-ltr" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
       <label class="field-label" for="setupPin">الرمز السري (PIN)</label>
@@ -39,7 +39,7 @@
     <header class="topbar">
       <div class="topbar-title">
         <h1>서울대 2B</h1>
-        <span class="topbar-badge">받아쓰기 • 문법 • 본문</span>
+        <span class="topbar-badge">الكتب الـ 3 كاملة</span>
       </div>
       <div class="topbar-actions">
         <button id="btnRefresh" class="icon-btn" title="مزامنة الآن">🔄</button>
@@ -51,7 +51,7 @@
       <div id="installBanner" class="install-banner hidden">
         <div>
           <strong>ثبّت التطبيق على موبايلك 📲</strong>
-          <span>يشتغل شاشة كاملة بأيقونة خاصة على الشاشة الرئيسية</span>
+          <span>هيظهر بأيقونة خاصة على الشاشة الرئيسية ويفتح شاشة كاملة</span>
         </div>
         <button id="btnInstallApp">تثبيت</button>
       </div>
@@ -62,24 +62,17 @@
           <a id="linkNotebookPdf" class="pdf-tile primary" href="#" target="_blank" rel="noopener">📄 التقرير المجمّع PDF</a>
           <a id="linkWrongPdf" class="pdf-tile danger" href="#" target="_blank" rel="noopener">🔴 ملخص الأخطاء PDF</a>
         </div>
-
-        <button id="btnOpenAddDictation" class="btn btn-primary btn-full" style="margin-bottom:12px;">➕ إضافة إملاء يوم جديد (صورة أو نص)</button>
-
+        <button id="btnOpenAddDictation" class="btn btn-primary btn-full" style="margin-bottom:11px;">➕ إضافة إملاء يوم جديد (صورة أو نص)</button>
         <div class="stats-grid" id="statsGrid"></div>
-
         <div class="chart-card">
           <div class="chart-title">تطور درجات الإملاء يوم بيوم</div>
           <div class="bars" id="scoreBars"></div>
         </div>
-
-        <div class="search-wrap">
-          <input id="lessonSearch" class="input" type="search" placeholder="ابحث بأي كلمة كوري أو مصري أو رقم درس..." />
-        </div>
-
+        <div class="search-wrap"><input id="lessonSearch" class="input" type="search" placeholder="ابحث في الإملاء بأي كلمة كوري أو مصري..." /></div>
         <div id="lessonsList"></div>
       </section>
 
-      <!-- DICTATION DETAIL VIEW -->
+      <!-- DICTATION DETAIL -->
       <section id="viewDetail" class="hidden">
         <div class="sheet-header-bar">
           <button id="btnBackLessons" class="btn btn-sm">→ رجوع للإملاء</button>
@@ -88,91 +81,265 @@
             <button id="btnDeleteLesson" class="btn btn-danger btn-sm">🗑 حذف</button>
           </div>
         </div>
-
         <div class="panel-card" id="detailHeaderCard"></div>
-        <div class="edit-hint">💡 اضغط على رقم أي جملة (أخضر/أحمر) لتبديلها صح أو غلط وتحديث الـ PDF وملاحظات المراجعة!</div>
-
+        <div class="edit-hint">💡 اضغط على رقم أي جملة (أخضر/أحمر) لتبديلها صح أو غلط وتحديث الـ PDF!</div>
         <div class="quiz-pills">
           <button class="btn btn-sm" id="btnDetailHideKr">🙈 إخفاء الكوري</button>
           <button class="btn btn-sm" id="btnDetailHideAr">🙈 إخفاء الترجمة</button>
           <button class="btn btn-sm" id="btnDetailOnlyWrong">🔴 الأخطاء فقط</button>
         </div>
-
         <div id="detailSentences"></div>
         <div id="detailTips"></div>
       </section>
 
-      <!-- ADD DICTATION VIEW -->
+      <!-- ADD DICTATION -->
       <section id="viewAddDictation" class="hidden">
-        <div class="sheet-header-bar">
-          <button id="btnBackFromAdd" class="btn btn-sm">→ رجوع للإملاء</button>
-        </div>
+        <div class="sheet-header-bar"><button id="btnBackFromAdd" class="btn btn-sm">→ رجوع للإملاء</button></div>
         <div class="panel-card">
           <h2>➕ إضافة إملاء درس جديد</h2>
           <div class="row-2">
-            <div>
-              <label class="field-label" for="addLessonCode">رقم الدرس</label>
-              <select id="addLessonCode" class="input input-ltr"></select>
-            </div>
-            <div>
-              <label class="field-label" for="addDate">التاريخ</label>
-              <input id="addDate" class="input input-ltr" type="date" />
-            </div>
+            <div><label class="field-label" for="addLessonCode">رقم الدرس</label><select id="addLessonCode" class="input input-ltr"></select></div>
+            <div><label class="field-label" for="addDate">التاريخ</label><input id="addDate" class="input input-ltr" type="date" /></div>
           </div>
-
-          <div class="mode-switch" style="margin-top:12px;">
+          <div class="mode-switch" style="margin-top:11px;">
             <button type="button" id="modePhotoBtn" class="mode-btn active">📸 صورة الورقة</button>
             <button type="button" id="modeTextBtn" class="mode-btn">📝 لصق الجمل نص</button>
           </div>
-
           <div id="photoInputWrap">
             <input id="photoFileInput" type="file" accept="image/*" class="hidden" />
-            <div id="photoDrop" class="photo-drop">
-              <span class="big">📸</span>
-              <strong>اضغط هنا لتصوير الورقة أو اختيار صورة</strong>
-              <span>هيتم قراءتها وترجمتها بـ Gemini في ثانية</span>
-            </div>
+            <div id="photoDrop" class="photo-drop"><span class="big">📸</span><strong>اضغط لتصوير الورقة أو اختيار صورة</strong><span>قراءة وترجمة بـ Gemini في ثانية</span></div>
             <img id="photoPreview" class="photo-preview hidden" alt="معاينة" />
           </div>
-
           <div id="textInputWrap" class="hidden">
             <textarea id="rawKoreanInput" class="input input-ltr" rows="6" placeholder="الصق الـ 10 جمل الكوري هنا..."></textarea>
           </div>
-
-          <label class="field-label">اضغط على أرقام الجمل اللي غلطت فيها النهاردة (اختياري):</label>
+          <label class="field-label">اضغط على أرقام الجمل اللي غلطت فيها (اختياري):</label>
           <div class="num-chips" id="wrongChips"></div>
-
-          <label style="display:flex; align-items:center; gap:8px; margin-top:11px; font-size:13px; font-weight:700; cursor:pointer;">
-            <input type="checkbox" id="chkPerfectScore" />
-            <span>جبت 10 / 10 (مفيش ولا جملة غلط 🎉)</span>
+          <label style="display:flex; align-items:center; gap:8px; margin-top:10px; font-size:13px; font-weight:700; cursor:pointer;">
+            <input type="checkbox" id="chkPerfectScore" /><span>جبت 10 / 10 (مفيش ولا جملة غلط 🎉)</span>
           </label>
-
-          <button id="btnRunOcr" class="btn btn-primary btn-full" style="margin-top:14px;">✨ اقرأ الجمل وترجمها بـ Gemini</button>
+          <button id="btnRunOcr" class="btn btn-primary btn-full" style="margin-top:13px;">✨ اقرأ الجمل وترجمها بـ Gemini</button>
         </div>
-
-        <div id="ocrLoading" class="panel-card spinner-box hidden">
-          <div class="spinner"></div>
-          <div>جاري قراءة الجمل وترجمتها بالعامية المصرية...</div>
-        </div>
-
+        <div id="ocrLoading" class="panel-card spinner-box hidden"><div class="spinner"></div><div>جاري قراءة الجمل وترجمتها بالعامية المصرية...</div></div>
         <div id="ocrPreviewBox" class="hidden">
           <div class="panel-card">
             <h2 id="previewTitle">معاينة قبل الحفظ</h2>
-            <div class="edit-hint">راجع الجمل — واضغط على رقم أي جملة لو تحب تغيّرها صح/غلط قبل الحفظ!</div>
+            <div class="edit-hint">اضغط على رقم أي جملة لتعديلها صح/غلط قبل الحفظ!</div>
             <div id="previewSentences"></div>
             <div id="previewTips"></div>
-            <button id="btnConfirmSave" class="btn btn-primary btn-full" style="margin-top:12px;">💾 حفظ وتحديث Google Drive والـ PDF المجمّع</button>
+            <button id="btnConfirmSave" class="btn btn-primary btn-full" style="margin-top:11px;">💾 حفظ وتحديث Google Drive والـ PDF المجمّع</button>
           </div>
         </div>
       </section>
 
-      <!-- ==================== TAB 2: GRAMMAR (القواعد — 35 قاعدة) ==================== -->
-      <section id="viewGrammar" class="hidden">
-        <div class="panel-card" style="padding:13px 14px;">
-          <h2 style="margin-bottom:4px;">📐 كتاب القواعد الشامل (`문법과 표현 2B`)</h2>
-          <div id="grammarStatsSub" style="font-size:12.5px; color:var(--muted);">35 قاعدة كاملة من الوحدة 10 لـ 18 مشروحة بالعامية المصرية</div>
+      <!-- ==================== TAB 2: LESSONS (كتاب الطالب كامل: كلمات + نصوص + سكريبت + قواعد) ==================== -->
+      <section id="viewLessonsBook" class="hidden">
+        <div id="sbIndexView">
+          <div class="panel-card" style="padding:12px 14px;">
+            <h2 style="margin-bottom:3px;">📖 دروس كتاب الطالب (`Student's Book 2B`)</h2>
+            <div style="font-size:12px; color:var(--muted);">كل الـ 18 درس جاهزين بالكامل: الكلمات الجديدة + الحوارات والنصوص + سكريبت الاستماع + قاعدتين كل درس!</div>
+          </div>
+          <div class="search-wrap"><input id="sbSearch" class="input" type="search" placeholder="ابحث باسم درس أو كلمة كوري أو مصري..." /></div>
+          <div id="sbDirectory"></div>
         </div>
 
+        <div id="sbLessonView" class="hidden">
+          <div class="sheet-header-bar">
+            <button id="btnBackSb" class="btn btn-sm">→ رجوع للدروس</button>
+            <button id="btnJumpLessonSpeaking" class="btn btn-primary btn-sm">🗣️ محادثة الدرس</button>
+          </div>
+          <div class="panel-card" id="sbLessonHeader" style="padding:12px 14px;"></div>
+
+          <div class="subtab-bar cols-4" id="sbSubTabs">
+            <button class="subtab-btn active" data-sub="vocab">🔤 الكلمات</button>
+            <button class="subtab-btn" data-sub="texts">📜 النصوص</button>
+            <button class="subtab-btn" data-sub="grammar">📐 القواعد</button>
+            <button class="subtab-btn" data-sub="wb">📘 الورك بوك</button>
+          </div>
+
+          <div id="sbSubVocab">
+            <div class="edit-hint">💡 اضغط على أي كلمة لتصنيفها: ⚪ عادي ← 🔴 صعبة للمراجعة ← 🟢 متقنة</div>
+            <div class="quiz-pills">
+              <button class="btn btn-sm" id="btnVocabHideKr">🙈 إخفاء الكوري</button>
+              <button class="btn btn-sm" id="btnVocabHideAr">🙈 إخفاء المصري</button>
+            </div>
+            <div id="sbVocabGrid" class="vocab-grid"></div>
+          </div>
+
+          <div id="sbSubTexts" class="hidden">
+            <div class="edit-hint">💡 اضغط على رقم أي جملة لتصنيفها: ⚪ عادي ← 🔴 صعبة للمراجعة ← 🟡 نص نص ← 🟢 متقنة</div>
+            <div class="quiz-pills">
+              <button class="btn btn-sm" id="btnSbHideKr">🙈 إخفاء الكوري</button>
+              <button class="btn btn-sm" id="btnSbHideAr">🙈 إخفاء المصري</button>
+              <button class="btn btn-sm" id="btnSbOnlyHard">🔴 الصعب بس</button>
+            </div>
+            <div id="sbTextsBox"></div>
+            <div class="panel-card" style="margin-top:10px;">
+              <h2>➕ إضافة جملة أو ملاحظة للدرس ده</h2>
+              <input id="manualLineKr" class="input input-ltr" placeholder="الجملة بالكوري..." style="margin-bottom:7px;" />
+              <input id="manualLineAr" class="input" placeholder="معناها بالمصري..." style="margin-bottom:7px;" />
+              <button id="btnAddManualLine" class="btn btn-full">➕ إضافة وحفظ</button>
+            </div>
+          </div>
+
+          <div id="sbSubGrammar" class="hidden">
+            <div id="sbLessonGrammarBox"></div>
+          </div>
+
+          <div id="sbSubWb" class="hidden">
+            <div id="sbLessonWbBox"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: WORKBOOK (الورك بوك + سكريبت الاستماع + اختبارات المراجعة) ==================== -->
+      <section id="viewWorkbook" class="hidden">
+        <div class="panel-card" style="padding:12px 14px;">
+          <h2 style="margin-bottom:3px;">📘 كتاب الورك بوك والمراجعات (`Workbook 2B`)</h2>
+          <div style="font-size:12px; color:var(--muted);">تمارين الـ 18 درس + بنك الإجابات (`모범 답안`) + سكريبت الاستماع (`듣기 지문`) + اختبارات `복습 4 / 5 / 6`!</div>
+        </div>
+
+        <div class="subtab-bar" id="wbMainSubTabs">
+          <button class="subtab-btn active" data-wbt="exercises">📝 التمارين والإجابات</button>
+          <button class="subtab-btn" data-wbt="listening">🎧 سكريبت الاستماع</button>
+          <button class="subtab-btn" data-wbt="quiz">🎯 امتحن نفسك</button>
+        </div>
+
+        <!-- WB Sub 1: Exercises by Lesson -->
+        <div id="wbSubExercises">
+          <div class="row-2" style="margin-bottom:10px;">
+            <select id="wbLessonSelect" class="input input-ltr"></select>
+            <button id="btnWbRevealAll" class="btn btn-sm">👁 إظهار كل الإجابات</button>
+          </div>
+          <div id="wbExercisesList"></div>
+        </div>
+
+        <!-- WB Sub 2: Listening Scripts (복습 4 / 5 / 6) -->
+        <div id="wbSubListening" class="hidden">
+          <div class="chip-row" id="wbListenChips">
+            <button class="filter-chip active" data-wl="rev4">복습 4 (10–12)</button>
+            <button class="filter-chip" data-wl="rev5">복습 5 (13–15)</button>
+            <button class="filter-chip" data-wl="rev6">복습 6 (16–18)</button>
+          </div>
+          <div class="quiz-pills">
+            <button class="btn btn-sm" id="btnWbListHideKr">🙈 إخفاء الكوري</button>
+            <button class="btn btn-sm" id="btnWbListHideAr">🙈 إخفاء المصري</button>
+          </div>
+          <div id="wbListeningBox"></div>
+        </div>
+
+        <!-- WB Sub 3: Review Quizzes (복습 4/5/6 + Custom + AI) -->
+        <div id="wbSubQuiz" class="hidden">
+          <div id="quizSetupView">
+            <div class="panel-card">
+              <h2>🎯 اختبارات المراجعة (كل 3 وحدات)</h2>
+              <div class="chip-row" id="reviewBlockChips">
+                <button class="filter-chip active" data-rb="rev4">복습 4 (10–12)</button>
+                <button class="filter-chip" data-rb="rev5">복습 5 (13–15)</button>
+                <button class="filter-chip" data-rb="rev6">복습 6 (16–18)</button>
+                <button class="filter-chip red" data-rb="weak">🔴 النقاط الصعبة</button>
+              </div>
+              <div id="reviewBlockMeta" style="font-size:12.5px; color:var(--teal-dark); font-weight:700; margin-bottom:10px;"></div>
+              <div class="row-2">
+                <button id="btnStartBankQuiz" class="btn btn-primary">📝 ابدأ الاختبار</button>
+                <button id="btnGenerateAiQuiz" class="btn" style="border-color:var(--teal); color:var(--teal);">✨ امتحان جديد بـ AI</button>
+              </div>
+              <div id="aiQuizLoading" class="spinner-box hidden"><div class="spinner"></div><div>Gemini بيجهزلك امتحان جديد مخصص لمستواك...</div></div>
+            </div>
+
+            <div class="panel-card">
+              <h2>➕ إضافة سؤال أو عبارة مهمة (أو صورة Workbook)</h2>
+              <div class="mode-switch">
+                <button type="button" id="wbTabManual" class="mode-btn active">✍️ سؤال / عبارة يدوي</button>
+                <button type="button" id="wbTabPhoto" class="mode-btn">📸 صورة من الـ Workbook</button>
+              </div>
+              <div id="wbManualWrap">
+                <label class="field-label">1) إضافة عبارة مهمة للمراجعة (⭐)</label>
+                <input id="phraseKr" class="input input-ltr" placeholder="العبارة بالكوري..." style="margin-bottom:6px;" />
+                <input id="phraseAr" class="input" placeholder="معناها بالمصري..." style="margin-bottom:7px;" />
+                <button id="btnSavePhrase" class="btn btn-primary btn-full" style="margin-bottom:12px;">⭐ حفظ العبارة المهمة</button>
+                <hr style="border:none; border-top:1px solid var(--border); margin:9px 0;" />
+                <label class="field-label">2) إضافة سؤال اختيار من متعدد</label>
+                <input id="cqPrompt" class="input" placeholder="نص السؤال..." style="margin-bottom:5px;" />
+                <input id="cqOpt0" class="input input-ltr" placeholder="الاختيار 1 (الإجابة الصحيحة ✅)" style="margin-bottom:5px;" />
+                <input id="cqOpt1" class="input input-ltr" placeholder="الاختيار 2 (خطأ)" style="margin-bottom:5px;" />
+                <input id="cqOpt2" class="input input-ltr" placeholder="الاختيار 3 (خطأ)" style="margin-bottom:5px;" />
+                <input id="cqOpt3" class="input input-ltr" placeholder="الاختيار 4 (خطأ)" style="margin-bottom:5px;" />
+                <input id="cqExplain" class="input" placeholder="الشرح بالمصري (اختياري)..." style="margin-bottom:7px;" />
+                <button id="btnSaveCustomQ" class="btn btn-full">➕ إضافة السؤال للاختبار</button>
+              </div>
+              <div id="wbPhotoWrap" class="hidden">
+                <input id="wbPhotoInput" type="file" accept="image/*" class="hidden" />
+                <div id="wbPhotoDrop" class="photo-drop"><span class="big">📘</span><strong>صوّر صفحة تمارين إضافية</strong><span>تحويل تلقائي لأسئلة اختيارات تفاعلية</span></div>
+                <img id="wbPhotoPreview" class="photo-preview hidden" alt="معاينة" />
+                <button id="btnRunScanWb" class="btn btn-primary btn-full" style="margin-top:9px;">✨ استيراد الأسئلة بـ Gemini</button>
+                <div id="wbScanLoading" class="spinner-box hidden"><div class="spinner"></div><div>جاري تحويل الأسئلة...</div></div>
+              </div>
+            </div>
+
+            <div class="panel-card"><h2>🏆 سجل اختباراتك</h2><div id="quizHistoryList"></div></div>
+          </div>
+
+          <div id="quizRunnerView" class="hidden">
+            <div class="sheet-header-bar">
+              <button id="btnExitQuiz" class="btn btn-sm">✕ إنهاء</button>
+              <span id="quizCounter" style="font-size:13px; font-weight:800; color:var(--teal);"></span>
+            </div>
+            <div class="panel-card">
+              <div class="quiz-progress"><div id="quizProgressFill" class="quiz-progress-fill" style="width:0%"></div></div>
+              <div id="quizQuestionText" class="quiz-q"></div>
+              <div id="quizOptionsBox"></div>
+              <div id="quizExplainBox" class="quiz-explain hidden"></div>
+              <button id="btnNextQuestion" class="btn btn-primary btn-full hidden">السؤال التالي ←</button>
+            </div>
+          </div>
+
+          <div id="quizResultView" class="hidden">
+            <div class="panel-card" style="text-align:center; padding:22px 14px;">
+              <div style="font-size:38px; margin-bottom:6px;" id="quizResultEmoji">🎉</div>
+              <h2 id="quizResultScore" style="font-size:25px; margin-bottom:6px;"></h2>
+              <p id="quizResultMsg" style="font-size:13.5px; color:var(--muted); margin-bottom:14px;"></p>
+              <button id="btnFinishQuiz" class="btn btn-primary btn-full">العودة للمراجعة</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: SPEAKING / CONVERSATION BANK (المحادثة — 212 سؤال بإجابتين!) ==================== -->
+      <section id="viewSpeaking" class="hidden">
+        <div class="panel-card" style="padding:12px 14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+            <div>
+              <h2 style="margin-bottom:2px;">🗣️ بنك المحادثة (`말하기`)</h2>
+              <div id="speakingStatsSub" style="font-size:12px; color:var(--muted);">212 سؤال من كتاب الطالب + مراجعات الورك بوك (`복습 4 / 5 / 6`) — كل سؤال بإجابتين (سهلة + متقدمة بقواعد 2B)!</div>
+            </div>
+            <button id="btnSpeakingHideAns" class="btn btn-sm">🙈 إخفاء الإجابات (تدرّب)</button>
+          </div>
+        </div>
+
+        <div class="chip-row" id="speakingFilterChips">
+          <button class="filter-chip active" data-sf="all">الكل</button>
+          <button class="filter-chip" data-sf="rev4">복습 4 (10–12)</button>
+          <button class="filter-chip" data-sf="rev5">복습 5 (13–15)</button>
+          <button class="filter-chip" data-sf="rev6">복습 6 (16–18)</button>
+          <button class="filter-chip" data-sf="wb_only">📘 مراجعة الورك بوك</button>
+          <button class="filter-chip red" data-sf="hard">🔴 للمراجعة</button>
+        </div>
+
+        <div class="row-2" style="margin-bottom:10px;">
+          <select id="speakingLessonFilter" class="input input-ltr"></select>
+          <input id="speakingSearch" class="input" type="search" placeholder="ابحث في أسئلة المحادثة..." />
+        </div>
+
+        <div id="speakingList"></div>
+      </section>
+
+      <!-- ==================== TAB 5: GRAMMAR BOOK (كل الـ 35 قاعدة) ==================== -->
+      <section id="viewGrammar" class="hidden">
+        <div class="panel-card" style="padding:12px 14px;">
+          <h2 style="margin-bottom:3px;">📐 كتاب القواعد (`문법과 표현 2B`)</h2>
+          <div id="grammarStatsSub" style="font-size:12px; color:var(--muted);">35 قاعدة كاملة من الوحدة 10 لـ 18 مشروحة بالمصري</div>
+        </div>
         <div class="chip-row" id="grammarFilterChips">
           <button class="filter-chip active" data-gf="all">الكل (35)</button>
           <button class="filter-chip" data-gf="rev4">복습 4 (10–12)</button>
@@ -181,185 +348,17 @@
           <button class="filter-chip red" data-gf="hard">🔴 محتاجة مراجعة</button>
           <button class="filter-chip" data-gf="review">🟡 نص نص</button>
         </div>
-
-        <div class="search-wrap">
-          <input id="grammarSearch" class="input" type="search" placeholder="ابحث بأي قاعدة كوري أو شرح مصري (زي 반말، 려면، 밖에)..." />
-        </div>
-
+        <div class="search-wrap"><input id="grammarSearch" class="input" type="search" placeholder="ابحث بأي قاعدة كوري أو شرح مصري..." /></div>
         <div id="grammarList"></div>
       </section>
 
-      <!-- ==================== TAB 3: LESSON TEXTS (نصوص الدروس) ==================== -->
-      <section id="viewTexts" class="hidden">
-        <div id="textsIndexView">
-          <div class="panel-card" style="padding:13px 14px;">
-            <h2 style="margin-bottom:4px;">📖 نصوص الدروس والتعبيرات (`본문`)</h2>
-            <div style="font-size:12.5px; color:var(--muted);">اختار أي درس، صوّر نصه من كتاب الطالب مرة واحدة، وحدّد الجمل الصعبة بضغطة صباع!</div>
-          </div>
-          <div id="textsLessonDirectory"></div>
-        </div>
-
-        <div id="textLessonDetailView" class="hidden">
-          <div class="sheet-header-bar">
-            <button id="btnBackTexts" class="btn btn-sm">→ رجوع لقائمة الدروس</button>
-            <button id="btnToggleScanText" class="btn btn-primary btn-sm">📸 استيراد نص من الكتاب</button>
-          </div>
-
-          <div class="panel-card" id="textDetailHeader"></div>
-
-          <!-- Scan / Paste Text Box -->
-          <div id="scanTextCard" class="panel-card hidden">
-            <h2>📸 استيراد نص الدرس بالذكاء الاصطناعي</h2>
-            <div class="mode-switch">
-              <button type="button" id="txtModePhoto" class="mode-btn active">📸 صورة من كتاب الطالب</button>
-              <button type="button" id="txtModePaste" class="mode-btn">📝 لصق نص كوري</button>
-            </div>
-            <div id="txtPhotoWrap">
-              <input id="txtPhotoInput" type="file" accept="image/*" class="hidden" />
-              <div id="txtPhotoDrop" class="photo-drop">
-                <span class="big">📖</span>
-                <strong>اضغط لتصوير صفحة النص/الحوار</strong>
-                <span>هيستخرج كل الجمل ويترجمها بالمصري ويطلعلك أهم التعبيرات</span>
-              </div>
-              <img id="txtPhotoPreview" class="photo-preview hidden" alt="معاينة النص" />
-            </div>
-            <div id="txtPasteWrap" class="hidden">
-              <textarea id="txtPasteInput" class="input input-ltr" rows="5" placeholder="الصق نص الدرس الكوري هنا..."></textarea>
-            </div>
-            <button id="btnRunScanText" class="btn btn-primary btn-full" style="margin-top:12px;">✨ استخراج وترجمة النص بالمصري</button>
-            <div id="scanTextLoading" class="spinner-box hidden"><div class="spinner"></div><div>جاري قراءة النص وترجمته...</div></div>
-          </div>
-
-          <div class="edit-hint">💡 اضغط على رقم أي جملة في النص لتصنيفها: ⚪ عادي ← 🔴 صعبة للمراجعة ← 🟡 نص نص ← 🟢 متقنة</div>
-          <div class="quiz-pills">
-            <button class="btn btn-sm" id="btnTextHideKr">🙈 إخفاء الكوري</button>
-            <button class="btn btn-sm" id="btnTextHideAr">🙈 إخفاء المصري</button>
-            <button class="btn btn-sm" id="btnTextOnlyHard">🔴 الصعب بس</button>
-          </div>
-
-          <div id="textLinesBox"></div>
-          <div id="textExprBox"></div>
-
-          <!-- Quick Manual Line Add -->
-          <div class="panel-card" style="margin-top:12px;">
-            <h2>➕ إضافة جملة أو تعبير يدويًا للدرس ده</h2>
-            <input id="manualLineKr" class="input input-ltr" placeholder="الجملة أو التعبير بالكوري..." style="margin-bottom:8px;" />
-            <input id="manualLineAr" class="input" placeholder="معناها بالعامية المصرية..." style="margin-bottom:8px;" />
-            <button id="btnAddManualLine" class="btn btn-full">➕ إضافة وحفظ</button>
-          </div>
-        </div>
-      </section>
-
-      <!-- ==================== TAB 4: 3-UNIT REVIEW & QUIZ (المراجعة والاختبار) ==================== -->
-      <section id="viewQuiz" class="hidden">
-        <div id="quizSetupView">
-          <div class="panel-card">
-            <h2>🎯 مراجعة كل 3 وحدات وامتحن نفسك (`복습`)</h2>
-            <div style="font-size:12.5px; color:var(--muted); margin-bottom:10px;">
-              متقسّمة على جدولك: بعد كل 3 وحدات (6 دروس) تختبر نفسك من أسئلة المراجعة والـ Workbook أو تخلي Gemini يعملك امتحان جديد!
-            </div>
-
-            <div class="chip-row" id="reviewBlockChips">
-              <button class="filter-chip active" data-rb="rev4">복습 4 (10–12)</button>
-              <button class="filter-chip" data-rb="rev5">복습 5 (13–15)</button>
-              <button class="filter-chip" data-rb="rev6">복습 6 (16–18)</button>
-              <button class="filter-chip red" data-rb="weak">🔴 النقاط الصعبة بس</button>
-            </div>
-
-            <div id="reviewBlockMeta" style="font-size:13px; color:var(--teal-dark); font-weight:700; margin-bottom:12px;"></div>
-
-            <div class="row-2">
-              <button id="btnStartBankQuiz" class="btn btn-primary">📝 ابدأ الاختبار الآن</button>
-              <button id="btnGenerateAiQuiz" class="btn" style="border-color:var(--teal); color:var(--teal);">✨ امتحان جديد بـ AI</button>
-            </div>
-            <div id="aiQuizLoading" class="spinner-box hidden"><div class="spinner"></div><div>Gemini بيجهزلك امتحان جديد مخصص لمستواك...</div></div>
-          </div>
-
-          <!-- Import Workbook Review Questions OR Add Custom Question / Phrase -->
-          <div class="panel-card">
-            <h2>➕ أضف أسئلة من الـ Workbook أو عبارات مهمة</h2>
-            <div class="mode-switch">
-              <button type="button" id="wbTabPhoto" class="mode-btn active">📸 صور الـ Workbook</button>
-              <button type="button" id="wbTabManual" class="mode-btn">✍️ سؤال / عبارة يدوي</button>
-            </div>
-
-            <div id="wbPhotoWrap">
-              <input id="wbPhotoInput" type="file" accept="image/*" class="hidden" />
-              <div id="wbPhotoDrop" class="photo-drop">
-                <span class="big">📘</span>
-                <strong>صوّر صفحة مراجعة من الـ Workbook</strong>
-                <span>Gemini هيحولها تلقائيًا لأسئلة اختيارات تفاعلية جوه المراجعة دي!</span>
-              </div>
-              <img id="wbPhotoPreview" class="photo-preview hidden" alt="معاينة الـ Workbook" />
-              <button id="btnRunScanWb" class="btn btn-primary btn-full" style="margin-top:10px;">✨ استيراد أسئلة الـ Workbook للاختبار</button>
-              <div id="wbScanLoading" class="spinner-box hidden"><div class="spinner"></div><div>جاري تحويل أسئلة الـ Workbook لاختبار تفاعلي...</div></div>
-            </div>
-
-            <div id="wbManualWrap" class="hidden">
-              <label class="field-label">1) إضافة عبارة أو جملة مهمة للمراجعة (⭐)</label>
-              <input id="phraseKr" class="input input-ltr" placeholder="العبارة بالكوري..." style="margin-bottom:7px;" />
-              <input id="phraseAr" class="input" placeholder="معناها بالمصري أو ملاحظتك..." style="margin-bottom:8px;" />
-              <button id="btnSavePhrase" class="btn btn-primary btn-full" style="margin-bottom:14px;">⭐ حفظ العبارة المهمة</button>
-
-              <hr style="border:none; border-top:1px solid var(--border); margin:10px 0;" />
-
-              <label class="field-label">2) إضافة سؤال اختيار من متعدد بنفسك</label>
-              <input id="cqPrompt" class="input" placeholder="نص السؤال (كوري أو مصري)..." style="margin-bottom:6px;" />
-              <input id="cqOpt0" class="input input-ltr" placeholder="الاختيار 1 (الإجابة الصحيحة ✅)" style="margin-bottom:6px;" />
-              <input id="cqOpt1" class="input input-ltr" placeholder="الاختيار 2 (خطأ)" style="margin-bottom:6px;" />
-              <input id="cqOpt2" class="input input-ltr" placeholder="الاختيار 3 (خطأ)" style="margin-bottom:6px;" />
-              <input id="cqOpt3" class="input input-ltr" placeholder="الاختيار 4 (خطأ)" style="margin-bottom:6px;" />
-              <input id="cqExplain" class="input" placeholder="الشرح المختصر بالمصري (اختياري)..." style="margin-bottom:8px;" />
-              <button id="btnSaveCustomQ" class="btn btn-full">➕ إضافة السؤال لبنك المراجعة</button>
-            </div>
-          </div>
-
-          <!-- Important Phrases List -->
-          <div class="panel-card" id="phrasesCard">
-            <h2>⭐ عباراتي المهمة (<span id="phrasesCount">0</span>)</h2>
-            <div id="phrasesList"></div>
-          </div>
-
-          <!-- Recent Quiz Scores -->
-          <div class="panel-card" id="quizHistoryCard">
-            <h2>🏆 سجل اختباراتك السابقة</h2>
-            <div id="quizHistoryList"></div>
-          </div>
-        </div>
-
-        <!-- ACTIVE QUIZ RUNNER -->
-        <div id="quizRunnerView" class="hidden">
-          <div class="sheet-header-bar">
-            <button id="btnExitQuiz" class="btn btn-sm">✕ إنهاء الاختبار</button>
-            <span id="quizCounter" style="font-size:13px; font-weight:800; color:var(--teal);"></span>
-          </div>
-          <div class="panel-card">
-            <div class="quiz-progress"><div id="quizProgressFill" class="quiz-progress-fill" style="width:0%"></div></div>
-            <div id="quizQuestionText" class="quiz-q"></div>
-            <div id="quizOptionsBox"></div>
-            <div id="quizExplainBox" class="quiz-explain hidden"></div>
-            <button id="btnNextQuestion" class="btn btn-primary btn-full hidden">السؤال التالي ←</button>
-          </div>
-        </div>
-
-        <!-- QUIZ RESULT VIEW -->
-        <div id="quizResultView" class="hidden">
-          <div class="panel-card" style="text-align:center; padding:24px 16px;">
-            <div style="font-size:40px; margin-bottom:8px;" id="quizResultEmoji">🎉</div>
-            <h2 id="quizResultScore" style="font-size:26px; margin-bottom:6px;"></h2>
-            <p id="quizResultMsg" style="font-size:14px; color:var(--muted); margin-bottom:16px;"></p>
-            <button id="btnFinishQuiz" class="btn btn-primary btn-full">العودة للمراجعة</button>
-          </div>
-        </div>
-      </section>
-
-      <!-- ==================== TAB 5: UNIFIED WEAK-SPOTS REVIEW BANK (بنك المراجعة) ==================== -->
+      <!-- ==================== TAB 6: UNIFIED WEAK-SPOTS REVIEW BANK (بنك المراجعة) ==================== -->
       <section id="viewReviewBank" class="hidden">
-        <div class="panel-card" style="padding:13px 14px;">
+        <div class="panel-card" style="padding:12px 14px;">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
             <div>
-              <h2 style="color:var(--red); margin-bottom:2px;">🔴 بنك النقاط الصعبة المجمّع</h2>
-              <div id="reviewBankSub" style="font-size:12px; color:var(--muted);">إملاء + قواعد صعبة + جمل نصوص صعبة + عبارات مهمة</div>
+              <h2 style="color:var(--red); margin-bottom:2px;">🔴 بنك المراجعة الشامل (`복습 노트`)</h2>
+              <div id="reviewBankSub" style="font-size:12px; color:var(--muted);">كل النقاط الصعبة من كل أقسام التطبيق في مكان واحد</div>
             </div>
             <button id="btnBankHideKr" class="btn btn-sm">🙈 إخفاء الكوري</button>
           </div>
@@ -368,37 +367,31 @@
         <div class="chip-row" id="bankFilterChips">
           <button class="filter-chip red active" data-bf="all">الكل</button>
           <button class="filter-chip" data-bf="dictation">✍️ إملاء</button>
-          <button class="filter-chip" data-bf="grammar">📐 قواعد</button>
+          <button class="filter-chip" data-bf="vocab">🔤 كلمات</button>
           <button class="filter-chip" data-bf="texts">📖 نصوص</button>
+          <button class="filter-chip" data-bf="grammar">📐 قواعد</button>
+          <button class="filter-chip" data-bf="workbook">📘 ورك بوك</button>
+          <button class="filter-chip" data-bf="speaking">🗣️ محادثة</button>
           <button class="filter-chip" data-bf="phrases">⭐ عبارات</button>
         </div>
 
-        <div class="search-wrap">
-          <input id="bankSearch" class="input" type="search" placeholder="ابحث في بنك المراجعة..." />
-        </div>
-
+        <div class="search-wrap"><input id="bankSearch" class="input" type="search" placeholder="ابحث في بنك المراجعة..." /></div>
         <div id="reviewBankList"></div>
       </section>
 
-      <!-- ==================== SETTINGS VIEW (opened from topbar ⚙️) ==================== -->
+      <!-- ==================== SETTINGS ==================== -->
       <section id="viewSettings" class="hidden">
-        <div class="sheet-header-bar">
-          <button id="btnCloseSettings" class="btn btn-sm">→ رجوع</button>
-        </div>
+        <div class="sheet-header-bar"><button id="btnCloseSettings" class="btn btn-sm">→ رجوع</button></div>
         <div class="panel-card">
           <h2>⚙️ الإعدادات والروابط السريعة</h2>
-          <div style="display:flex; flex-direction:column; gap:9px; margin-top:10px;">
+          <div style="display:flex; flex-direction:column; gap:8px; margin-top:10px;">
             <a id="setDriveFolder" class="btn btn-full" href="#" target="_blank" rel="noopener">📁 فتح فولدر Google Drive</a>
             <a id="setNotebookPdf" class="btn btn-primary btn-full" href="#" target="_blank" rel="noopener">📄 التقرير المجمّع للإملاء PDF</a>
             <a id="setWrongPdf" class="btn btn-danger btn-full" href="#" target="_blank" rel="noopener">🔴 ملخص أخطاء الإملاء PDF</a>
-            <a class="btn btn-full" href="https://t.me/emohabadr_snu2b_bot" target="_blank" rel="noopener">✈️ فتح بوت تيليجرام (@emohabadr_snu2b_bot)</a>
+            <a class="btn btn-full" href="https://t.me/emohabadr_snu2b_bot" target="_blank" rel="noopener">✈️ بوت تيليجرام (@emohabadr_snu2b_bot)</a>
             <button id="btnInstallSettings" class="btn btn-full hidden">📲 تثبيت التطبيق على الشاشة الرئيسية</button>
             <button id="btnCopyMagicLink" class="btn btn-full">🔗 نسخ رابط الدخول السريع لجهاز تاني</button>
             <button id="btnLogout" class="btn btn-danger btn-full">🔒 تسجيل الخروج من هذا الجهاز</button>
-          </div>
-          <div style="margin-top:14px; font-size:12px; color:var(--muted); line-height:1.7;">
-            <strong>تثبيت على آيفون (Safari):</strong> زر المشاركة (⬆️) ← <strong>Add to Home Screen</strong>.<br/>
-            <strong>تثبيت على أندرويد (Chrome):</strong> القائمة (⋮) ← <strong>Install app / إضافة للشاشة الرئيسية</strong>.
           </div>
         </div>
       </section>
@@ -406,14 +399,16 @@
 
     <nav class="bottom-nav">
       <button class="nav-item active" data-tab="dictation"><span class="ico">✍️</span><span>الإملاء</span></button>
+      <button class="nav-item" data-tab="lessons"><span class="ico">📖</span><span>الدروس</span></button>
+      <button class="nav-item" data-tab="workbook"><span class="ico">📘</span><span>الورك بوك</span></button>
+      <button class="nav-item" data-tab="speaking"><span class="ico">🗣️</span><span>المحادثة</span></button>
       <button class="nav-item" data-tab="grammar"><span class="ico">📐</span><span>القواعد</span></button>
-      <button class="nav-item" data-tab="texts"><span class="ico">📖</span><span>النصوص</span></button>
-      <button class="nav-item" data-tab="quiz"><span class="ico">🎯</span><span>الاختبار</span></button>
       <button class="nav-item" data-tab="review"><span class="ico">🔴</span><span>المراجعة</span></button>
     </nav>
   </div>
 
   <script src="./data_2b.js"></script>
+  <script src="./snu2b_books.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>
