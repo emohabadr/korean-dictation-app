@@ -18,6 +18,10 @@
 </head>
 <body>
   <div id="toast" class="toast hidden"></div>
+  <div id="imgLightbox" class="lightbox hidden">
+    <img id="lightboxImg" src="" alt="صفحة الكتاب" />
+    <button id="btnCloseLightbox" class="lightbox-close">✕ إغلاق الصورة</button>
+  </div>
 
   <!-- LOCK / SETUP SCREEN -->
   <section id="lockScreen" class="lock-screen hidden">
@@ -158,7 +162,8 @@
           </div>
 
           <div id="sbSubVocab">
-            <div class="edit-hint">💡 اضغط على أي كلمة لتصنيفها: ⚪ عادي ← 🔴 صعبة للمراجعة ← 🟢 متقنة</div>
+            <div id="sbVocabImgs" class="book-img-strip"></div>
+            <div class="edit-hint">💡 اضغط على أي كلمة لتصنيفها: ⚪ عادي ← 🔴 صعبة للمراجعة ← 🟢 متقنة (واضغط على صور الكتاب فوق للتكبير!)</div>
             <div class="quiz-pills">
               <button class="btn btn-sm" id="btnVocabHideKr">🙈 إخفاء الكوري</button>
               <button class="btn btn-sm" id="btnVocabHideAr">🙈 إخفاء المصري</button>
@@ -167,7 +172,15 @@
           </div>
 
           <div id="sbSubTexts" class="hidden">
-            <div class="edit-hint">💡 اضغط على رقم أي جملة لتصنيفها: ⚪ عادي ← 🔴 صعبة للمراجعة ← 🟡 نص نص ← 🟢 متقنة</div>
+            <div class="chip-row" id="sbSkillChips">
+              <button class="filter-chip active" data-sk="all">الكل (كل المهارات)</button>
+              <button class="filter-chip" data-sk="speaking">💬 محادثة</button>
+              <button class="filter-chip" data-sk="listening">🎧 استماع</button>
+              <button class="filter-chip" data-sk="reading">📰 قراءة</button>
+              <button class="filter-chip" data-sk="writing">✍️ كتابة</button>
+              <button class="filter-chip" data-sk="culture">🇰🇷 ثقافة ونطق</button>
+            </div>
+            <div class="edit-hint">💡 اضغط على رقم أي جملة لتصنيفها صعبة 🔴، واضغط على أزرار السيناريو الملونة لتبديل الجمل فورًا!</div>
             <div class="quiz-pills">
               <button class="btn btn-sm" id="btnSbHideKr">🙈 إخفاء الكوري</button>
               <button class="btn btn-sm" id="btnSbHideAr">🙈 إخفاء المصري</button>

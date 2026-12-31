@@ -228,7 +228,7 @@ html, body {
   cursor: pointer;
 }
 .lesson-card:active { transform: scale(0.99); border-color: var(--teal); }
-.lesson-title { font-family: "Noto Sans KR", "Noto Sans Arabic", sans-serif; font-size: 14px; font-weight: 700; color: var(--text); direction: ltr; text-align: right; }
+.lesson-title { font-family: "Noto Sans KR", "Noto Sans Arabic", sans-serif; font-size: 14px; font-weight: 700; color: var(--text); direction: ltr; text-align: left; }
 .lesson-sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
 .score-badge { flex-shrink: 0; padding: 4px 9px; border-radius: 999px; font-weight: 800; font-size: 12.5px; background: var(--teal-soft); color: var(--teal); direction: ltr; }
 .score-badge.low { background: var(--red-soft); color: var(--red); }
@@ -317,6 +317,138 @@ html, body {
 .kind-pill { font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: var(--teal-soft); color: var(--teal); }
 .kind-pill.listening { background: var(--blue-soft); color: var(--blue); }
 .kind-pill.reading { background: var(--amber-soft); color: var(--amber); }
+.kind-pill.writing { background: #f3e8ff; color: #7e22ce; }
+.kind-pill.culture { background: #fce7f3; color: #be185d; }
+
+/* Color-highlighted 3-scenario substitution slots (matches SNU textbook boxes!) */
+.slot-hl {
+  display: inline;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-weight: 800;
+  border-bottom: 2px solid transparent;
+}
+.slot-1 { background: #fef3c7; color: #92400e; border-bottom-color: #f59e0b; }
+.slot-2 { background: #dbeafe; color: #1e40af; border-bottom-color: #3b82f6; }
+.slot-3 { background: #fce7f3; color: #9d174d; border-bottom-color: #ec4899; }
+
+.scenario-bar {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 10px 0 8px;
+}
+.sc-btn {
+  border: 1.5px solid var(--border);
+  background: #fff;
+  color: var(--text);
+  padding: 6px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  font-family: inherit;
+  cursor: pointer;
+}
+.sc-btn.active { background: var(--teal); color: #fff; border-color: var(--teal); }
+
+.sc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 7px;
+  margin-top: 6px;
+}
+.sc-card {
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  padding: 7px;
+  background: #fafcfc;
+  cursor: pointer;
+}
+.sc-card.active { border-color: var(--teal); box-shadow: 0 0 0 2px rgba(15,109,99,0.16); background: #fff; }
+.sc-card-title { font-size: 11px; font-weight: 800; color: var(--teal); margin-bottom: 5px; }
+.sc-slot-pill {
+  display: block;
+  padding: 4px 7px;
+  border-radius: 6px;
+  font-family: "Noto Sans KR", sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  direction: ltr;
+  text-align: left;
+  margin-bottom: 4px;
+}
+.sc-slot-pill:last-child { margin-bottom: 0; }
+
+/* Real Student's Book Image Strip & Fullscreen Lightbox */
+.book-img-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  margin-bottom: 10px;
+  padding-bottom: 4px;
+}
+.book-img-thumb {
+  position: relative;
+  flex-shrink: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1.5px solid var(--border);
+  background: #fff;
+  cursor: pointer;
+  max-width: 100%;
+}
+.book-img-thumb img {
+  display: block;
+  height: 155px;
+  width: auto;
+  object-fit: cover;
+}
+.book-img-cap {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: rgba(15, 109, 99, 0.86);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 7px;
+  text-align: center;
+}
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(8, 18, 16, 0.92);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.lightbox img {
+  max-width: 100%;
+  max-height: 86dvh;
+  border-radius: 10px;
+  box-shadow: 0 12px 36px rgba(0,0,0,0.45);
+}
+.lightbox-close {
+  margin-top: 12px;
+  background: #fff;
+  color: var(--teal);
+  border: none;
+  border-radius: 999px;
+  padding: 8px 22px;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+/* Strict LTR for Korean headers & patterns */
+.kr-ltr { direction: ltr !important; text-align: left !important; }
+.grammar-head-left { min-width: 0; flex: 1; }
+.grammar-top-line { direction: ltr; text-align: left; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
 /* Workbook Exercise Card */
 .wb-ex-card { background: var(--card); border: 1.5px solid var(--border); border-radius: var(--radius); padding: 13px; margin-bottom: 10px; }
@@ -398,7 +530,7 @@ html, body {
 .quiz-opt.correct { background: var(--green-soft); border-color: var(--green); color: #0e6b27; }
 .quiz-opt.wrong { background: var(--red-soft); border-color: var(--red); color: var(--red); }
 .quiz-explain { background: var(--teal-soft); color: var(--teal-dark); padding: 9px 11px; border-radius: 10px; font-size: 13px; line-height: 1.6; margin: 9px 0; }
-.unit-header { font-size: 13px; font-weight: 800; color: var(--teal); padding: 7px 4px 5px; border-bottom: 1.5px solid #d7e7e4; margin: 9px 0 7px; }
+.unit-header { font-size: 13px; font-weight: 800; color: var(--teal); padding: 7px 4px 5px; border-bottom: 1.5px solid #d7e7e4; margin: 9px 0 7px; direction: ltr; text-align: left; }
 
 /* Bottom Navigation (6 Tabs) */
 .bottom-nav {

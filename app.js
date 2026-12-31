@@ -55,6 +55,8 @@ const state = {
   // Student's Book Lessons
   selectedSbCode: null,
   activeSbSub: 'vocab',
+  sbSkillFilter: 'all',
+  activeScenarios: {},  // "10-1::0" -> -1 (Original) | 0 | 1 | 2
   // Workbook
   activeWbSub: 'exercises',
   wbListenRev: 'rev4',
@@ -87,6 +89,37 @@ function showToast(msg, ms = 3200) {
 
 function escapeHtml(s) {
   return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function openLightbox(src) {
+  if (!src) return;
+  $('lightboxImg').src = src;
+  $('imgLightbox').classList.remove('hidden');
+}
+
+function renderSlottedText(rawText, activeScenarioObj, lang) {
+  const str = String(rawText ?? '');
+  const parts = str.split(/(\[\[[1-3]\|[^\]]+\]\])/g);
+  return parts.map((part) => {
+    const m = part.match(/^\[\[([1-3])\|([^\]]+)\]\]$/);
+    if (!m) return escapeHtml(part);
+    const slotNum = m[1];
+    const origVal = m[2];
+    let display = origVal;
+    if (activeScenarioObj && activeScenarioObj.slots && activeScenarioObj.slots[slotNum]) {
+      const s = activeScenarioObj.slots[slotNum];
+      if (s.alt && s.alt[origVal] !== undefined) {
+        display = s.alt[origVal];
+      } else {
+        display = (lang === 'ar' ? (s.ar || origVal) : (s.kr || s.raw || origVal));
+      }
+    }
+    return `<span class="slot-hl slot-${slotNum}">${escapeHtml(display)}</span>`;
+  }).join('');
+}
+
+function stripSlots(rawText) {
+  return String(rawText ?? '').replace(/\[\[[1-3]\|([^\]]+)\]\]/g, '$1');
 }
 
 function formatBidiAr(text) {
@@ -319,9 +352,9 @@ function renderLessonDetail() {
   const sc = tot - wr;
   $('detailHeaderCard').innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
-      <div>
-        <div style="font-size:12px; color:var(--muted); font-weight:700;">${escapeHtml(l.unit)} • ${fmtDate(l.date)}</div>
-        <div style="font-family:'Noto Sans KR',sans-serif; font-size:15px; font-weight:800; margin-top:3px; direction:ltr; text-align:right;">${escapeHtml(l.lesson)}</div>
+      <div style="flex:1; min-width:0;">
+        <div class="kr-ltr" style="font-size:12px; color:var(--muted); font-weight:700;">${escapeHtml(l.unit)} • ${fmtDate(l.date)}</div>
+        <div class="kr-ltr" style="font-family:'Noto Sans KR',sans-serif; font-size:15px; font-weight:800; margin-top:3px;">${escapeHtml(l.lesson)}</div>
       </div>
       <div class="score-badge ${tot > 0 && sc / tot <= 0.5 ? 'low' : ''}">${sc} / ${tot}</div>
     </div>`;
@@ -430,6 +463,8 @@ function renderSbDirectory() {
 function openSbLesson(code) {
   state.selectedSbCode = code;
   state.activeSbSub = 'vocab';
+  state.sbSkillFilter = 'all';
+  $('sbSkillChips').querySelectorAll('.filter-chip').forEach((x) => x.classList.toggle('active', x.dataset.sk === 'all'));
   $('sbIndexView').classList.add('hidden');
   $('sbLessonView').classList.remove('hidden');
   switchSbSub('vocab');
@@ -453,11 +488,19 @@ function renderSbLessonView() {
   const sbData = (BOOKS().studentBook && BOOKS().studentBook[code]) || { vocab: [], texts: [] };
 
   $('sbLessonHeader').innerHTML = `
-    <div style="font-size:12px; color:var(--muted); font-weight:700;">${escapeHtml(info.unit)}</div>
-    <div style="font-family:'Noto Sans KR',sans-serif; font-size:15.5px; font-weight:800; margin-top:2px; direction:ltr; text-align:right;">${escapeHtml(info.lesson)}</div>
+    <div class="kr-ltr" style="font-size:12px; color:var(--muted); font-weight:700;">${escapeHtml(info.unit)}</div>
+    <div class="kr-ltr" style="font-family:'Noto Sans KR',sans-serif; font-size:15.5px; font-weight:800; margin-top:2px;">${escapeHtml(info.lesson)}</div>
   `;
 
-  // 1) VOCAB GRID
+  // 1) VOCAB IMAGES + VOCAB GRID
+  const vImgs = sbData.vocabImgs || [];
+  $('sbVocabImgs').innerHTML = vImgs.map((src, idx) => `
+    <div class="book-img-thumb" data-zoom="${escapeHtml(src)}">
+      <img src="./${escapeHtml(src)}" loading="lazy" alt="صفحة الكلمات ${idx + 1}" />
+      <div class="book-img-cap">🔍 صورة الكلمات ${idx + 1}</div>
+    </div>`).join('');
+  $('sbVocabImgs').querySelectorAll('.book-img-thumb').forEach((el) => el.addEventListener('click', () => openLightbox('./' + el.dataset.zoom)));
+
   const vFlags = state.hub.vocabFlags || {};
   $('sbVocabGrid').innerHTML = (sbData.vocab || []).map((v) => {
     const key = `${code}::${v.kr}`;
@@ -488,34 +531,94 @@ function renderSbLessonView() {
     });
   });
 
-  // 2) TEXTS, DIALOGUES & LISTENING SCRIPTS
+  // 2) TEXTS, DIALOGUES, 3-SCENARIO COLOR TABLES, READING, WRITING, LISTENING, CULTURE
   const lineFlags = state.hub.textLineFlags || {};
   const texts = [...(sbData.texts || [])];
   const customLines = (state.hub.lessonTexts && state.hub.lessonTexts[code] && state.hub.lessonTexts[code].lines) || [];
   if (customLines.length) {
-    texts.push({ title: 'إضافاتك الشخصية للدرس', kind: 'custom', lines: customLines });
+    texts.push({ title: 'إضافاتك الشخصية للدرس', skill: 'custom', kind: 'custom', lines: customLines });
   }
 
-  $('sbTextsBox').innerHTML = texts.map((t, tIdx) => {
-    const kLabel = t.kind === 'listening' ? '🎧 سكريبت استماع' : t.kind === 'reading' ? '📰 نص قراءة' : t.kind === 'culture' ? '🇰🇷 ثقافة' : t.kind === 'custom' ? '⭐ إضافاتك' : '💬 حوار/سيناريو';
+  const skf = state.sbSkillFilter;
+  const visibleTexts = texts.map((t, origIdx) => ({ t, origIdx })).filter(({ t }) => {
+    if (skf === 'all') return true;
+    const sk = t.skill || (t.kind === 'dialogue' ? 'speaking' : t.kind);
+    return sk === skf;
+  });
+
+  $('sbTextsBox').innerHTML = visibleTexts.length ? visibleTexts.map(({ t, origIdx }) => {
+    const sk = t.skill || (t.kind === 'dialogue' ? 'speaking' : t.kind || 'speaking');
+    const kLabel = sk === 'listening' ? '🎧 استماع' : sk === 'reading' ? '📰 قراءة' : sk === 'writing' ? '✍️ كتابة' : sk === 'culture' ? '🇰🇷 ثقافة ونطق' : sk === 'custom' ? '⭐ إضافاتك' : '💬 محادثة';
+    const scKey = `${code}::${origIdx}`;
+    const hasScenarios = Array.isArray(t.scenarios) && t.scenarios.length > 0;
+    const activeScIdx = hasScenarios && state.activeScenarios[scKey] !== undefined ? state.activeScenarios[scKey] : -1;
+    const activeScObj = activeScIdx >= 0 ? t.scenarios[activeScIdx] : null;
+
+    const imgHtml = t.pageImg ? `
+      <div class="book-img-strip">
+        <div class="book-img-thumb" data-zoom="${escapeHtml(t.pageImg)}">
+          <img src="./${escapeHtml(t.pageImg)}" loading="lazy" alt="صورة ${escapeHtml(t.title)}" />
+          <div class="book-img-cap">🔍 صورة الكتاب الأصلية (اضغط للتكبير)</div>
+        </div>
+      </div>` : '';
+
     const linesHtml = (t.lines || []).map((ln, lIdx) => {
-      const fKey = `${code}::${tIdx}::${lIdx}`;
+      const fKey = `${code}::${origIdx}::${lIdx}`;
       const fl = lineFlags[fKey] || 'normal';
       const icon = fl === 'hard' ? '🔴' : fl === 'review' ? '🟡' : fl === 'ok' ? '🟢' : String(lIdx + 1);
+      const krHtml = renderSlottedText(ln.kr, activeScObj, 'kr');
+      const arHtml = renderSlottedText(ln.ar, activeScObj, 'ar');
       return `<div class="sentence-item flag-${fl}" data-fkey="${fKey}">
         <div class="sent-num">${icon}</div>
         <div class="sent-body">
-          <div class="sent-kr">${ln.speaker ? `<span class="sent-speaker">${escapeHtml(ln.speaker)}</span>` : ''}${escapeHtml(ln.kr)}</div>
-          <div class="sent-ar">${escapeHtml(ln.ar)}</div>
+          <div class="sent-kr">${ln.speaker ? `<span class="sent-speaker">${escapeHtml(ln.speaker)}</span>` : ''}${krHtml}</div>
+          <div class="sent-ar">${arHtml}</div>
         </div>
       </div>`;
     }).join('');
-    return `<div class="text-block">
-      <div class="text-block-head"><div class="text-block-title">${escapeHtml(t.title)}</div><span class="kind-pill ${t.kind || ''}">${kLabel}</span></div>
-      ${linesHtml}
-    </div>`;
-  }).join('');
 
+    let scenariosHtml = '';
+    if (hasScenarios) {
+      const pills = [
+        `<button type="button" class="sc-btn ${activeScIdx === -1 ? 'active' : ''}" data-sckey="${scKey}" data-scidx="-1">الأصلي</button>`,
+        ...t.scenarios.map((sc, sIdx) => `<button type="button" class="sc-btn ${activeScIdx === sIdx ? 'active' : ''}" data-sckey="${scKey}" data-scidx="${sIdx}">${escapeHtml(sc.label || ('سيناريو ' + (sIdx + 1)))}</button>`)
+      ].join('');
+
+      const cards = t.scenarios.map((sc, sIdx) => {
+        const slotKeys = Object.keys(sc.slots || {}).sort();
+        const rows = slotKeys.map((k) => {
+          const sl = sc.slots[k];
+          return `<span class="sc-slot-pill slot-${k}">${escapeHtml(sl.raw || sl.kr || '')}</span>`;
+        }).join('');
+        return `<div class="sc-card ${activeScIdx === sIdx ? 'active' : ''}" data-sckey="${scKey}" data-scidx="${sIdx}">
+          <div class="sc-card-title">${escapeHtml(sc.label || ('سيناريو ' + (sIdx + 1)))}</div>
+          ${rows}
+        </div>`;
+      }).join('');
+
+      scenariosHtml = `
+        <div style="margin-top:8px; padding-top:8px; border-top:1px dashed var(--border);">
+          <div style="font-size:12px; font-weight:800; color:var(--teal); margin-bottom:4px;">🎨 بدّل السيناريوهات (اضغط لتغيير الأجزاء الملونة جوه الحوار):</div>
+          <div class="scenario-bar">${pills}</div>
+          <div class="sc-grid">${cards}</div>
+        </div>`;
+    }
+
+    return `<div class="text-block">
+      <div class="text-block-head"><div class="text-block-title kr-ltr">${escapeHtml(t.title)}</div><span class="kind-pill ${sk}">${kLabel}</span></div>
+      ${imgHtml}
+      ${linesHtml}
+      ${scenariosHtml}
+    </div>`;
+  }).join('') : '<div class="panel-card" style="text-align:center; color:var(--muted);">مفيش نصوص في المهارة دي جوه الدرس ده (جرب الدرس التاني من نفس الوحدة أو اختار «الكل»).</div>';
+
+  $('sbTextsBox').querySelectorAll('.book-img-thumb').forEach((el) => el.addEventListener('click', () => openLightbox('./' + el.dataset.zoom)));
+  $('sbTextsBox').querySelectorAll('[data-sckey]').forEach((el) => {
+    el.addEventListener('click', () => {
+      state.activeScenarios[el.dataset.sckey] = Number(el.dataset.scidx);
+      renderSbLessonView();
+    });
+  });
   $('sbTextsBox').querySelectorAll('.sent-num').forEach((numEl) => {
     numEl.addEventListener('click', () => {
       const fKey = numEl.parentElement.dataset.fkey;
@@ -906,7 +1009,7 @@ function renderGrammarCardsHtml(list, forceOpen = false) {
     return `<div class="grammar-card ${st ? 'status-' + st : ''}" data-gid="${g.id}">
       <div class="grammar-head">
         <div class="grammar-head-left">
-          <div><span class="grammar-tag">${g.lessonId}</span><span class="grammar-pattern">${escapeHtml(g.pattern)}</span></div>
+          <div class="grammar-top-line"><span class="grammar-tag">${g.lessonId}</span><span class="grammar-pattern">${escapeHtml(g.pattern)}</span></div>
           <div class="grammar-ar-title">${escapeHtml(g.title)}</div>
         </div>
         <div style="font-size:16px; flex-shrink:0;">${badge} ${isOpen ? '▴' : '▾'}</div>
@@ -1012,7 +1115,7 @@ function renderReviewBank() {
         (t.lines || []).forEach((ln, lIdx) => {
           const fl = lineFlags[`${code}::${tIdx}::${lIdx}`];
           if (fl === 'hard' || fl === 'review') {
-            items.push({ type: fl === 'hard' ? '📖 نص صعب' : '📖 نص للمراجعة', kr: ln.kr, ar: ln.ar, src: `${code} • ${t.title}`, isAmber: fl === 'review' });
+            items.push({ type: fl === 'hard' ? '📖 نص صعب' : '📖 نص للمراجعة', kr: stripSlots(ln.kr), ar: stripSlots(ln.ar), src: `${code} • ${t.title}`, isAmber: fl === 'review' });
           }
         });
       });
@@ -1172,6 +1275,16 @@ function bindEvents() {
   $('sbSearch').addEventListener('input', renderSbDirectory);
   $('btnBackSb').addEventListener('click', () => { state.selectedSbCode = null; $('sbLessonView').classList.add('hidden'); $('sbIndexView').classList.remove('hidden'); });
   $('sbSubTabs').querySelectorAll('.subtab-btn').forEach((b) => b.addEventListener('click', () => switchSbSub(b.dataset.sub)));
+  $('sbSkillChips').querySelectorAll('.filter-chip').forEach((c) => {
+    c.addEventListener('click', () => {
+      $('sbSkillChips').querySelectorAll('.filter-chip').forEach((x) => x.classList.remove('active'));
+      c.classList.add('active');
+      state.sbSkillFilter = c.dataset.sk;
+      renderSbLessonView();
+    });
+  });
+  $('btnCloseLightbox').addEventListener('click', () => $('imgLightbox').classList.add('hidden'));
+  $('imgLightbox').addEventListener('click', (e) => { if (e.target === $('imgLightbox')) $('imgLightbox').classList.add('hidden'); });
   $('btnJumpLessonSpeaking').addEventListener('click', () => {
     const code = state.selectedSbCode;
     state.speakingFilter = 'all';
