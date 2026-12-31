@@ -1,5 +1,5 @@
-const CACHE_NAME = 'kd-snu2b-v2';
-const ASSETS = ['./', './index.html', './styles.css', './data_2b.js', './app.js', './manifest.json', './icon-192.png', './icon-512.png'];
+const CACHE_NAME = 'kd-snu2b-v3';
+const ASSETS = ['./', './index.html', './styles.css', './data_2b.js', './snu2b_books.js', './app.js', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
