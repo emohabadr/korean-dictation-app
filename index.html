@@ -281,29 +281,40 @@
         <a class="pdf-tile primary" style="margin-bottom:10px;" href="https://drive.google.com/file/d/1fleZCZIt5FCcMWaPiwk8-LfdLINjzo79/view" target="_blank" rel="noopener">📘 فتح كتاب Workbook PDF الأصلي (بالصوتيات)</a>
 
         <div class="subtab-bar" id="wbMainSubTabs">
-          <button class="subtab-btn active" data-wbt="exercises">📝 التمارين والإجابات</button>
-          <button class="subtab-btn" data-wbt="listening">🎧 سكريبت الاستماع</button>
-          <button class="subtab-btn" data-wbt="quiz">🎯 امتحن نفسك</button>
+          <button class="subtab-btn active" data-wbt="exercises">📘 الوحدات (12 ص)</button>
+          <button class="subtab-btn" data-wbt="listening">📚 مراجعات 복습 4–6</button>
+          <button class="subtab-btn" data-wbt="quiz">🎯 بنك الأسئلة</button>
         </div>
 
-        <!-- WB Sub 1: Exercises by Unit -->
+        <!-- WB Sub 1: Full 12-Page Unit Exercises (6p Lesson -1 + 6p Lesson -2) -->
         <div id="wbSubExercises">
           <button type="button" class="section-add-btn" id="btnAddWbExGlobal">➕ إضافة تمرين للورك بوك (يدوي أو بالكاميرا 📸)</button>
-          <div class="row-2" style="margin-bottom:10px;">
+          <div class="row-2" style="margin-bottom:8px;">
             <select id="wbLessonSelect" class="input input-ltr"></select>
             <button id="btnWbRevealAll" class="btn btn-sm">👁 إظهار كل الإجابات</button>
           </div>
+          <div class="chip-row" id="wbUnitSecChips"></div>
           <div id="wbExercisesList"></div>
         </div>
 
-        <!-- WB Sub 2: Listening Scripts (복습 4 / 5 / 6) -->
+        <!-- WB Sub 2: Complete Verbatim Reviews (복습 4 / 5 / 6 — All 6 Skills + Hidden Script Toggle!) -->
         <div id="wbSubListening" class="hidden">
           <div class="chip-row" id="wbListenChips">
             <button class="filter-chip active" data-wl="rev4">복습 4 (10–12)</button>
             <button class="filter-chip" data-wl="rev5">복습 5 (13–15)</button>
             <button class="filter-chip" data-wl="rev6">복습 6 (16–18)</button>
           </div>
-          <div class="quiz-pills">
+          <div class="chip-row" id="wbRevSkillChips">
+            <button class="filter-chip active" data-rsk="listening">🎧 الاستماع (15)</button>
+            <button class="filter-chip" data-rsk="vocabGrammar">📐 كلمات وقواعد (17)</button>
+            <button class="filter-chip" data-rsk="reading">📰 القراءة (15)</button>
+            <button class="filter-chip" data-rsk="writing">✍️ الكتابة</button>
+            <button class="filter-chip" data-rsk="speaking">🗣️ المحادثة</button>
+            <button class="filter-chip" data-rsk="pronunciation">🔊 النطق (4)</button>
+          </div>
+          <div class="quiz-pills" id="wbRevActionPills">
+            <button class="btn btn-sm" id="btnWbRevRevealAns">👁 إظهار كل الإجابات</button>
+            <button class="btn btn-sm" id="btnWbRevToggleScripts">👁 إظهار كل السكريبت</button>
             <button class="btn btn-sm" id="btnWbListHideKr">🙈 إخفاء الكوري</button>
             <button class="btn btn-sm" id="btnWbListHideAr">🙈 إخفاء المصري</button>
           </div>
@@ -373,7 +384,10 @@
             </div>
             <div class="panel-card">
               <div class="quiz-progress"><div id="quizProgressFill" class="quiz-progress-fill" style="width:0%"></div></div>
+              <div id="quizSourceBadge" style="margin-bottom:8px;"></div>
+              <div id="quizMediaBox"></div>
               <div id="quizQuestionText" class="quiz-q"></div>
+              <div id="quizScriptToggleBox"></div>
               <div id="quizOptionsBox"></div>
               <div id="quizExplainBox" class="quiz-explain hidden"></div>
               <button id="btnNextQuestion" class="btn btn-primary btn-full hidden">السؤال التالي ←</button>
@@ -505,6 +519,7 @@
 
   <script src="./data_2b.js"></script>
   <script src="./snu2b_books.js"></script>
+  <script src="./wb_full_2b.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>
