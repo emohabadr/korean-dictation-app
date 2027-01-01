@@ -1201,6 +1201,33 @@ html, body {
   font-size: 11px;
   letter-spacing: -0.6px;
 }
+.wg-cell.wg-q-open {
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 2px 3px 0 0;
+  font-size: 14px;
+}
+.wg-cell.wg-q-close {
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 2px 0 0 3px;
+  font-size: 14px;
+}
+.quick-vocab-add-bar {
+  background: #f2f9f7;
+  border: 1.5px solid #bfe0d9;
+  border-radius: 12px;
+  padding: 10px 11px;
+  margin-bottom: 10px;
+}
+.quick-vocab-inputs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+@media (max-width: 460px) {
+  .quick-vocab-inputs { grid-template-columns: 1fr; }
+}
 .wg-tuck {
   position: absolute;
   right: 1px;

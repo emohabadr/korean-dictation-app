@@ -935,6 +935,7 @@ function populateSelects() {
   if (prevWb && units.some((u) => u.unitNum === prevWb)) $('wbLessonSelect').value = prevWb;
 
   $('uAddUnitSelect').innerHTML = unitOpts;
+  if ($('blankWongojiUnit')) $('blankWongojiUnit').innerHTML = unitOpts;
   $('speakingLessonFilter').innerHTML = `<option value="all">كل الوحدات (10–18 + المراجعات)</option>` + unitOpts;
   if (state.speakingLessonFilter && state.speakingLessonFilter !== 'all') {
     $('speakingLessonFilter').value = state.speakingLessonFilter;
@@ -2907,9 +2908,11 @@ function buildWongojiLayout(rawText, minRows = 15) {
     paras.forEach((para, pIdx) => {
       if (pIdx > 0 && col > 0) { row++; col = 0; }
       ensureRow(row);
+      // Official NIIED TOPIK Rule 1: 들여쓰기 (1 empty square at start of every paragraph)
       rows[row][0] = { ch: '', cls: 'wg-indent', tuck: '' };
       col = 1;
 
+      // Tokenize: 2 consecutive ASCII digits share 1 square; single digit takes 1 square
       const tokens = [];
       for (let i = 0; i < para.length; i++) {
         const c = para[i];
@@ -2921,26 +2924,41 @@ function buildWongojiLayout(rawText, minRows = 15) {
         }
       }
 
+      let prevTok = '';
       tokens.forEach((tok) => {
         const c = tok.ch;
         if (c === ' ') {
-          if (col === 0) return;
+          // Official NIIED TOPIK Rules:
+          // - NO blank square after period (.) or comma (,)!
+          // - NO blank square at start of a wrapped line (col === 0)!
+          // - YES 1 blank square after ? and ! and between Korean words!
+          if (col === 0 || prevTok === '.' || prevTok === ',') return;
           ensureRow(row);
           col++;
           if (col >= 20) { row++; col = 0; }
           return;
         }
-        if ((c === '.' || c === ',') && col === 0 && row > 0) {
+        // Official 끼워 넣기: never start a new line with . , ? ! ’ ” )
+        if ((c === '.' || c === ',' || c === '?' || c === '!' || c === '’' || c === '”' || c === ')') && col === 0 && row > 0) {
           ensureRow(row - 1);
           rows[row - 1][19].tuck += c;
+          prevTok = c;
           return;
+        }
+        // Never leave opening quote (‘ “) alone at col 20 — start on next line col 1
+        if ((c === '‘' || c === '“') && col === 19) {
+          row++;
+          col = 0;
         }
         ensureRow(row);
         let cls = '';
         if (tok.twoDigit) cls = 'wg-two-digit';
         else if (c === '.' || c === ',') cls = 'wg-punct-bl';
+        else if (c === '‘' || c === '“') cls = 'wg-q-open';
+        else if (c === '’' || c === '”') cls = 'wg-q-close';
         rows[row][col] = { ch: c, cls, tuck: '' };
         lastCell = row * 20 + (col + 1);
+        prevTok = c;
         col++;
         if (col >= 20) { row++; col = 0; }
       });
@@ -3623,11 +3641,23 @@ function renderUAddManualFields(section) {
     box.innerHTML = `
       <label class="field-label" style="margin-top:0;">عنوان الموضوع بالكوري أو العربي *</label>
       <input id="umTitle" class="input" placeholder="مثال: 나의 한국 생활 / حياتي في كوريا" />
-      <label class="field-label">قطعة الكتابة بالكوري (برجرافين أو أكتر) *</label>
+      <label class="field-label">قطعة الكتابة بالكوري (اضغط Enter مرتين بين البرجرافين — بتتعرض فورًا في ورق TOPIK المربعات!) *</label>
       <textarea id="umKr" class="input input-ltr" rows="6" placeholder="اكتب القطعة الكورية هنا..."></textarea>
+      <div id="umWrCountBar" class="wg-live-counter">📊 عدّاد مربعات TOPIK: <strong>0 / 300자</strong></div>
       <label class="field-label">الترجمة بالمصري (اختياري)</label>
       <textarea id="umAr" class="input" rows="4" placeholder="ترجمة القطعة بالمصري..."></textarea>
     `;
+    const krTa = $('umKr');
+    if (krTa) {
+      krTa.addEventListener('input', () => {
+        const { lastCell } = buildWongojiLayout(krTa.value || '', 15);
+        const bar = $('umWrCountBar');
+        if (bar) {
+          bar.classList.toggle('reached', lastCell >= 280);
+          bar.innerHTML = `📊 عدّاد مربعات TOPIK: <strong>${lastCell} / 300자</strong> ${lastCell >= 280 ? '✅ ممتاز (وصلت لحد الامتحان!)' : ''}`;
+        }
+      });
+    }
   }
 }
 
@@ -3761,8 +3791,9 @@ async function runUAddCameraOcr() {
       const lines = Array.isArray(data.lines) ? data.lines : [];
       if (lines.length) {
         if (!state.hub.customWriting) state.hub.customWriting = [];
+        const newId = 'cwr_' + Date.now();
         state.hub.customWriting.unshift({
-          id: 'cwr_' + Date.now(),
+          id: newId,
           unitNum,
           reviewId: u.reviewId,
           sourceType: 'custom',
@@ -3780,6 +3811,7 @@ async function runUAddCameraOcr() {
           essay2Ar: '',
           isCustom: true,
         });
+        state.openWritingIds.add(newId);
         addedCount = 1;
       }
     }
@@ -3907,8 +3939,9 @@ function saveUAddManual() {
     const ar = ($('umAr').value || '').trim();
     if (!kr) return showToast('اكتب القطعة الكورية الأول');
     if (!state.hub.customWriting) state.hub.customWriting = [];
+    const newId = 'cwr_' + Date.now();
     state.hub.customWriting.unshift({
-      id: 'cwr_' + Date.now(),
+      id: newId,
       unitNum,
       reviewId: u.reviewId,
       sourceType: 'custom',
@@ -3918,7 +3951,7 @@ function saveUAddManual() {
       promptKr: '',
       promptAr: '',
       grammarUsed: [],
-      essay1Title: 'قطعتك الخاصة',
+      essay1Title: 'قطعتك الخاصة في ورقة TOPIK',
       essay1Kr: kr,
       essay1Ar: ar,
       essay2Title: '',
@@ -3926,6 +3959,7 @@ function saveUAddManual() {
       essay2Ar: '',
       isCustom: true,
     });
+    state.openWritingIds.add(newId);
   }
 
   saveHubCloud(true);
@@ -4074,20 +4108,23 @@ function bindEvents() {
   $('btnSaveBlankWongoji').addEventListener('click', () => {
     const kr = ($('blankWongojiInput').value || '').trim();
     if (!kr) return showToast('اكتب قطعتك الأول عشان تحفظها في بنكي');
-    const title = prompt('اكتب عنوان لقطعتك (مثال: تمرين كتابة الوحدة 10):') || 'تمرين ورقة TOPIK (300자)';
+    const unitNum = ($('blankWongojiUnit') && $('blankWongojiUnit').value) || '10';
+    const u = getUnitInfo(unitNum);
+    const title = (($('blankWongojiTitle') && $('blankWongojiTitle').value) || '').trim() || `تمرين ورقة TOPIK (${unitNum}단원)`;
     if (!state.hub.customWriting) state.hub.customWriting = [];
+    const newId = 'cwr_' + Date.now();
     state.hub.customWriting.unshift({
-      id: 'cwr_' + Date.now(),
-      unitNum: '10',
-      reviewId: 'rev4',
+      id: newId,
+      unitNum,
+      reviewId: u.reviewId,
       sourceType: 'custom',
-      sourceBadge: '⭐ تمرينك في ورقة TOPIK',
-      titleKr: title.trim(),
+      sourceBadge: `⭐ قطعتك (${unitNum}단원)`,
+      titleKr: title,
       titleAr: '',
       promptKr: '',
       promptAr: '',
       grammarUsed: [],
-      essay1Title: 'قطعتك من ورقة التمرين',
+      essay1Title: 'قطعتك من ورقة التمرين (원고지)',
       essay1Kr: kr,
       essay1Ar: '',
       essay2Title: '',
@@ -4095,9 +4132,11 @@ function bindEvents() {
       essay2Ar: '',
       isCustom: true,
     });
+    state.openWritingIds.add(newId);
+    if ($('blankWongojiTitle')) $('blankWongojiTitle').value = '';
     saveHubCloud(true);
     renderWritingTab();
-    showToast('💾 تم حفظ قطعتك في بنك الكتابة ومزامنتها على Drive!');
+    showToast('💾 تم حفظ قطعتك وتنسيقها في ورقة TOPIK المربعات ومزامنتها على Drive!');
   });
   $('wrEditKr').addEventListener('input', updateWrEditCounter);
   $('btnWritingShowAr').addEventListener('click', (e) => {
@@ -4260,6 +4299,26 @@ function bindEvents() {
     renderSbLessonView();
   });
   $('btnSbOnlyHard').addEventListener('click', (e) => { $('sbTextsBox').classList.toggle('only-wrong'); e.target.classList.toggle('active'); });
+
+  // Quick Inline Add Vocabulary inside every Student's Book Unit!
+  const doQuickAddVocab = () => {
+    const unitNum = state.selectedUnitNum;
+    if (!unitNum) return;
+    const kr = ($('quickVocabKr').value || '').trim();
+    const ar = ($('quickVocabAr').value || '').trim();
+    if (!kr) return showToast('اكتب الكلمة بالكوري الأول');
+    if (!state.hub.customVocab) state.hub.customVocab = {};
+    if (!state.hub.customVocab[unitNum]) state.hub.customVocab[unitNum] = [];
+    state.hub.customVocab[unitNum].unshift({ id: 'cv_' + Date.now(), kr, ar });
+    $('quickVocabKr').value = '';
+    $('quickVocabAr').value = '';
+    saveHubCloud(true);
+    renderSbLessonView();
+    renderSbDirectory();
+    showToast(`✅ تمت إضافة «${kr}» لكلمات ${unitNum}단원 وحفظها على Drive!`);
+  };
+  $('btnQuickAddVocab').addEventListener('click', doQuickAddVocab);
+  $('quickVocabAr').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doQuickAddVocab(); } });
 
   // Universal Add Modal triggers across ALL sections
   $('btnAddUnitVocab').addEventListener('click', () => openUniversalAdd('vocab', state.selectedUnitNum));

@@ -254,7 +254,17 @@
           </div>
 
           <div id="sbSubVocab">
-            <button type="button" class="section-add-btn" id="btnAddUnitVocab">➕ إضافة كلمات جديدة للوحدة (يدوي أو بالكاميرا 📸)</button>
+            <div class="quick-vocab-add-bar">
+              <div style="font-size:12px; font-weight:800; color:var(--teal-dark); margin-bottom:6px;">➕ إضافة كلمة جديدة للوحدة (لو فيه كلمة ناقصة أو عايز تزودها):</div>
+              <div class="quick-vocab-inputs">
+                <input id="quickVocabKr" class="input input-ltr" placeholder="الكلمة بالكوري (مثال: 복습하다)" />
+                <input id="quickVocabAr" class="input" placeholder="المعنى بالمصري (مثال: يراجع)" />
+              </div>
+              <div style="display:flex; gap:6px; margin-top:7px;">
+                <button type="button" class="btn btn-primary btn-sm" id="btnQuickAddVocab" style="flex:1;">➕ أضف الكلمة فورًا</button>
+                <button type="button" class="btn btn-sm" id="btnAddUnitVocab">📸 إضافة بالكاميرا / قائمة</button>
+              </div>
+            </div>
             <div id="sbVocabImgs" class="book-img-strip"></div>
             <div class="chip-row" id="sbVocabFilterChips">
               <button class="filter-chip active" data-vf="all">كل الكلمات</button>
@@ -520,15 +530,20 @@
           </div>
           <div id="blankWongojiBody">
             <details class="wg-rules-box">
-              <summary>📏 4 قواعد ذهبية للكتابة في ورق TOPIK المربعات (원고지) ▾</summary>
+              <summary>📏 5 قواعد رسمية للكتابة في ورق امتحان TOPIK (원고지 작성법) ▾</summary>
               <ul>
-                <li><strong>أول كل برجراف:</strong> سيب <strong>مربع واحد فاضي</strong> (들여쓰기) في أول السطر.</li>
-                <li><strong>المسافة بين الكلمات:</strong> سيب <strong>مربع فاضي</strong>، بس لو المسافة جت أول سطر جديد ما تسيبش مربع.</li>
-                <li><strong>النقطة (.) والفاصلة (,):</strong> بتاخد مربع لوحدها (في الزاوية تحت شمال)، وممنوع تيجي في أول سطر جديد (تتحط في آخر مربع في السطر اللي قبله).</li>
-                <li><strong>الأرقام (زي 20 أو 30):</strong> كل رقمين بيتكتبوا سوا في <strong>مربع واحد</strong>، والرقم المفرد في مربع.</li>
+                <li><strong>أول كل برجراف:</strong> سيب <strong>مربع واحد فاضي</strong> (들여쓰기) في أول السطر. أما السطر التاني في نفس البرجراف يبدأ من أول مربع عادي.</li>
+                <li><strong>المسافة بين الكلمات:</strong> سيب <strong>مربع فاضي</strong>، لكن لو المسافة جت أول سطر جديد ما تسيبش مربع وابدأ الكلمة من أول مربع فورًا.</li>
+                <li><strong>النقطة (.) والفاصلة (,):</strong> بتاخد مربع لوحدها (في الزاوية تحت شمال) <strong>ومش بنسيب بعدها مربع فاضي</strong> — الكلمة اللي بعدها تبدأ فورًا في المربع اللي جنبها!</li>
+                <li><strong>علامة الاستفهام (?) والتعجب (!):</strong> بتاخد مربع وبنسيب بعدها <strong>مربع واحد فاضي</strong>. ولو أي علامة ترقيم جت في أول سطر جديد بتتحط في آخر مربع في السطر اللي قبله (끼워 넣기).</li>
+                <li><strong>الأرقام (زي 20 أو 30):</strong> كل رقمين بيتكتبوا سوا في <strong>مربع واحد</strong>، والرقم المفرد (زي 2급) في مربع واحد.</li>
               </ul>
             </details>
-            <textarea id="blankWongojiInput" class="input input-ltr" rows="4" placeholder="اكتب هنا بالكوري عشان تتمرن على الورقة المربعات (اضغط Enter مرتين لبداية برجراف جديد)... أو سيبها فاضية عشان تشوف وتطبع الورقة الفاضية!"></textarea>
+            <div class="row-2" style="margin-bottom:7px;">
+              <input id="blankWongojiTitle" class="input" placeholder="عنوان القطعة (اختياري عند الحفظ)..." />
+              <select id="blankWongojiUnit" class="input input-ltr"></select>
+            </div>
+            <textarea id="blankWongojiInput" class="input input-ltr" rows="4" placeholder="اكتب هنا بالكوري عشان تتمرن على الورقة المربعات (اضغط Enter مرتين لبداية برجراف جديد)... أو سيبها فاضية للطباعة!"></textarea>
             <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin:8px 0;">
               <div id="blankWongojiCounter" class="wg-live-counter" style="margin:0;">📊 عدد المربعات: <strong>0 / 300자</strong></div>
               <div style="display:flex; gap:5px; flex-wrap:wrap;">
