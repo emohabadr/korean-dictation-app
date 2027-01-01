@@ -69,17 +69,20 @@ const state = {
   sbSkillFilter: 'all',
   activeScenarios: {},  // "10-1::0" -> -1 (Original) | 0 | 1 | 2
   lineByLineBlocks: {}, // "10-2::0" or "wb::rev4::0" -> true for line-by-line mode (default false = Full-Flow!)
-  // Translations HIDDEN by default everywhere (compact, zero-scroll-bloat!)
+  // Translations HIDDEN by default on study tabs, EXCEPT Grammar Book examples shown inline side-by-side!
   sbShowAllAr: false,
+  sbGramHl: true,
   vocabShowAllAr: false,
   wbRevShowAllAr: false,
   speakingShowAllAr: false,
-  grammarShowExAr: false,
+  grammarShowExAr: true,
   pronFilter: 'all',
   pronShowAllAr: false,
   writingFilter: 'all',
   writingShowAllAr: false,
   wrEditCtx: null,
+  lightboxZoom: 1,
+  wbTableReveal: {},
   openAr: {},           // per-card / per-block Arabic reveal toggles
   sbListenPicked: {},   // interactive answers for SB listening comprehension questions
   // Universal Add Modal (Camera + Manual across all sections)
@@ -233,6 +236,22 @@ function getUnitWorkbookExercises(unitNum) {
   return list;
 }
 
+function getTablesForGrammar(grammarId) {
+  if (!grammarId) return [];
+  const results = [];
+  const units = WB_FULL().units || {};
+  Object.keys(units).forEach((uKey) => {
+    (units[uKey].sections || []).forEach((sec) => {
+      if (sec.grammarId === grammarId && Array.isArray(sec.tables) && sec.tables.length) {
+        sec.tables.forEach((tbl, ti) => {
+          results.push({ ...tbl, _tid: `${sec.id}_t${ti}` });
+        });
+      }
+    });
+  });
+  return results;
+}
+
 function getExercisesForGrammar(grammarId) {
   if (!grammarId) return [];
   const results = [];
@@ -292,10 +311,117 @@ function escapeHtml(s) {
   return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+function setLightboxZoom(z) {
+  const clamped = Math.max(1, Math.min(3, Math.round(z * 100) / 100));
+  state.lightboxZoom = clamped;
+  const img = $('lightboxImg');
+  const stage = $('lightboxStage');
+  if (!img || !stage) return;
+  if (clamped <= 1.01) {
+    img.style.width = '';
+    stage.classList.remove('zoomed');
+  } else {
+    img.style.width = Math.round(clamped * 100) + '%';
+    stage.classList.add('zoomed');
+  }
+  document.querySelectorAll('.lightbox-zoom-grp .lb-btn[data-z]').forEach((b) => {
+    b.classList.toggle('active', Math.abs(Number(b.dataset.z) - clamped) < 0.08);
+  });
+}
+
 function openLightbox(src) {
   if (!src) return;
   $('lightboxImg').src = src;
+  setLightboxZoom(1);
+  if ($('lightboxStage')) { $('lightboxStage').scrollTop = 0; $('lightboxStage').scrollLeft = 0; }
   $('imgLightbox').classList.remove('hidden');
+}
+
+// Color-coded Lesson Grammar Highlighter for all 9 SNU 2B Units!
+const UNIT_GRAMMAR_HIGHLIGHTS = {
+  '10': [
+    { cls: 'ghl-1', label: '10-1 반말 1 (-아/어, 이야/야)', re: /([가-힣]+(?:이야|어때|있어|없어|좋아|맞아|괜찮아|고마워|미안해|공부해|먹어|마셔|몰라|알아)(?=[?!.,\s]|$))/g },
+    { cls: 'ghl-2', label: '10-1 반말 2 (-(으)ㄹ까, -자, -지 마, -(으)ㄹ 거야)', re: /([가-힣]+(?:을|ㄹ)까\??|[가-힣]+(?:하자|가자|먹자|보자|풀자|질문하자|정하자|지내자)|[가-힣]+지\s*말?[아자]?|[가-힣]+(?:을|ㄹ)\s*거야|[가-힣]+(?:았|었|했)지\??)/g },
+    { cls: 'ghl-3', label: '10-2 -나요? / -(으)ㄴ가요? / 인가요?', re: /([가-힣]+(?:나요|은가요|ㄴ가요|인가요)\??)/g },
+    { cls: 'ghl-4', label: '10-2 -(으)려면', re: /([가-힣]+(?:으)?려면)/g },
+  ],
+  '11': [
+    { cls: 'ghl-1', label: '11-1 -는데 / -(으)ㄴ데', re: /([가-힣]+(?:는데|은데|ㄴ데|인데)(?=[\s,.?!]|$))/g },
+    { cls: 'ghl-2', label: '11-1 -(으)ㄹ래요', re: /([가-힣]+(?:을|ㄹ)래(?:요)?\??)/g },
+    { cls: 'ghl-3', label: '11-2 [명] 중에서', re: /([가-힣]+\s+중에서)/g },
+    { cls: 'ghl-4', label: '11-2 -아다/어다 주다', re: /([가-힣]+(?:아다|어다|해다|갖다|사다|데려다|모셔다|가져다)\s*[가-힣]*(?:주[가-힣]*|드[가-힣]*|줘[가-힣]*))/g },
+  ],
+  '12': [
+    { cls: 'ghl-1', label: '12-1 ㅎ 불규칙', re: /((?:빨간|빨개|파란|파래|노란|노래|하얀|하얘|까만|까매|동그란|동그래|어떤|어때|이런|이래|그런|그래|저런|저래)[가-힣]*)/g },
+    { cls: 'ghl-2', label: '12-1 -고 있다', re: /([가-힣]+고\s+있[가-힣]+)/g },
+    { cls: 'ghl-3', label: '12-2 [명]처럼 / 같이', re: /([가-힣]+(?:처럼|같이)(?=[\s,.?!]|$))/g },
+    { cls: 'ghl-4', label: '12-2 -(으)ㄴ 편이다', re: /([가-힣]+(?:은|ㄴ|는)\s+편[가-힣]+)/g },
+  ],
+  '13': [
+    { cls: 'ghl-1', label: '13-1 [명] 때문에', re: /([가-힣]+\s+때문에)/g },
+    { cls: 'ghl-2', label: '13-1 -겠-', re: /([가-힣]+겠[가-힣]+)/g },
+    { cls: 'ghl-3', label: '13-2 -(으)ㄹ 때', re: /([가-힣]+(?:을|ㄹ)\s+때(?:마다)?)/g },
+    { cls: 'ghl-4', label: '13-2 -아/어지다', re: /([가-힣]+(?:아지|어지|해지|아졌|어졌|해졌|아져|어져|해져)[가-힣]*)/g },
+  ],
+  '14': [
+    { cls: 'ghl-1', label: '14-1 -(으)ㄴ 덕분에', re: /([가-힣]+(?:은|ㄴ)?\s+덕분에)/g },
+    { cls: 'ghl-2', label: '14-1 -게 되다', re: /([가-힣]+게\s+(?:되|됐|돼)[가-힣]*)/g },
+    { cls: 'ghl-3', label: '14-2 -(으)ㄹ 뻔하다', re: /([가-힣]+(?:을|ㄹ)\s+뻔[가-힣]+)/g },
+    { cls: 'ghl-4', label: '14-2 -(으)ㄴ 적이 있다/없다', re: /([가-힣]+(?:은|ㄴ)\s+적이\s+(?:있|없)[가-힣]+)/g },
+  ],
+  '15': [
+    { cls: 'ghl-1', label: '15-1 -기 좋다/편하다/불편하다', re: /([가-힣]+기\s+(?:좋|편|불편|어렵|어려|쉽|쉬|나쁘|나빠)[가-힣]*)/g },
+    { cls: 'ghl-2', label: '15-1 [명]밖에', re: /([가-힣]+밖에)/g },
+    { cls: 'ghl-3', label: '15-2 -아/어 있다', re: /([가-힣]+(?:아|어|해|여|와|켜|꺼|열려|닫혀|걸려|놓여|쓰여|앉아|서|누워|피어|떨어져)\s+있[가-힣]+)/g },
+    { cls: 'ghl-4', label: '15-2 -기 때문에', re: /([가-힣]+기\s+때문에)/g },
+  ],
+  '16': [
+    { cls: 'ghl-1', label: '16-1 -는데 / -(으)ㄴ데 2', re: /([가-힣]+(?:는데|은데|ㄴ데|인데)(?=[\s,.?!]|$))/g },
+    { cls: 'ghl-2', label: '16-1 -아도/어도 되다', re: /([가-힣]+(?:아도|어도|해도|여도|돼도)\s+(?:되|돼)[가-힣]*)/g },
+    { cls: 'ghl-3', label: '16-2 -는 중이다 / [명] 중이다', re: /([가-힣]+(?:는)?\s+중(?:이|에)[가-힣]*)/g },
+    { cls: 'ghl-4', label: '16-2 -(으)면 안 되다', re: /([가-힣]+(?:으)?면\s+안\s+(?:되|돼)[가-힣]*)/g },
+  ],
+  '17': [
+    { cls: 'ghl-1', label: '17-1 -기 위해(서)', re: /([가-힣]+(?:기|을|를)\s+위해(?:서)?)/g },
+    { cls: 'ghl-2', label: '17-1 -아/어 놓다', re: /([가-힣]+(?:아|어|해|여)\s+놓[가-힣]+)/g },
+    { cls: 'ghl-3', label: '17-2 -는다/ㄴ다, -다, (이)다', re: /([가-힣]+(?:는다|ㄴ다|였다|았다|었다|했다|이다)(?=[.?!]|$))/g },
+  ],
+  '18': [
+    { cls: 'ghl-1', label: '18-1 -기는 하지만 / 한데', re: /([가-힣]+기는\s+(?:하지만|한데|해))/g },
+    { cls: 'ghl-2', label: '18-1 -(으)ㄹ지 모르겠다', re: /([가-힣]+(?:을|ㄹ)지\s+모르[가-힣]+)/g },
+    { cls: 'ghl-3', label: '18-2 -(으)ㄴ 지', re: /([가-힣]+(?:은|ㄴ)\s+지(?=\s))/g },
+    { cls: 'ghl-4', label: '18-2 [명](이)나 2', re: /([0-9가-힣]+(?:이나|나)(?=\s+(?:됐|되었|걸렸|먹었|마셨|잤|읽었|갔|왔|기다렸|있었)))/g },
+  ],
+};
+
+function highlightUnitGrammar(htmlStr, unitNum) {
+  if (!state.sbGramHl) return htmlStr;
+  const rules = UNIT_GRAMMAR_HIGHLIGHTS[String(unitNum)];
+  if (!rules || !rules.length) return htmlStr;
+  // Only highlight text outside HTML tags & never inside existing highlighted spans
+  const tokens = String(htmlStr).split(/(<span\b[^>]*>[\s\S]*?<\/span>|<[^>]+>)/g);
+  return tokens.map((tok) => {
+    if (!tok || tok.startsWith('<')) return tok;
+    let out = tok;
+    rules.forEach((rule) => {
+      // Split again so already-matched <mark> is not re-matched
+      const parts = out.split(/(<mark\b[^>]*>[\s\S]*?<\/mark>)/g);
+      out = parts.map((p) => {
+        if (!p || p.startsWith('<mark')) return p;
+        return p.replace(rule.re, `<mark class="ghl-mark ${rule.cls}" title="${escapeHtml(rule.label)}">$1</mark>`);
+      }).join('');
+    });
+    return out;
+  }).join('');
+}
+
+function renderUnitGramLegend(unitNum) {
+  const rules = UNIT_GRAMMAR_HIGHLIGHTS[String(unitNum)];
+  if (!state.sbGramHl || !rules || !rules.length) return '';
+  return `<div class="gram-legend-bar">
+    <span class="gram-legend-lbl">🎨 ألوان قواعد الوحدة:</span>
+    ${rules.map((r) => `<span class="ghl-pill ${r.cls}">${escapeHtml(r.label)}</span>`).join('')}
+  </div>`;
 }
 
 function renderSlottedText(rawText, activeScenarioObj, lang) {
@@ -326,7 +452,9 @@ function stripSlots(rawText) {
 function formatBidiAr(text) {
   const esc = escapeHtml(text);
   const re = /([\-~]*(?:\([\uAC00-\uD7A3]+\))?[\uAC00-\uD7A3\u1100-\u11FF\u3130-\u318F]+(?:[\s\-~\/]+[\uAC00-\uD7A3\u1100-\u11FF\u3130-\u318F]+)*\??)/g;
-  return esc.replace(re, (m) => `<bdi dir="ltr" class="kr-inline">${m.trim()}</bdi>`);
+  return esc
+    .replace(re, (m) => `<bdi dir="ltr" class="kr-inline">${m.trim()}</bdi>`)
+    .replace(/→/g, '<span class="arr-sym">→</span>');
 }
 
 function fmtDate(iso) {
@@ -1234,6 +1362,7 @@ function renderSbLessonView() {
   });
 
   const sbListenQMap = BOOKS().sbListeningQuestions || {};
+  if ($('sbGramLegend')) $('sbGramLegend').innerHTML = renderUnitGramLegend(unitNum);
 
   $('sbTextsBox').innerHTML = visibleTexts.length ? visibleTexts.map(({ t, scKey, lessonTag, isCustom, cIdx }) => {
     const sk = getTextSkill(t);
@@ -1249,22 +1378,28 @@ function renderSbLessonView() {
     const lines = t.lines || [];
     const isDialogue = lines.some((ln) => ln.speaker) || sk === 'speaking';
 
+    const subtitleHtml = t.subtitleKr ? `<div class="sb-subtitle-kr">📌 ${escapeHtml(t.subtitleKr)}</div>` : '';
+
     const imgHtml = t.pageImg ? `
       <div class="book-img-strip">
         <div class="book-img-thumb" data-zoom="${escapeHtml(t.pageImg)}">
           <img src="./${escapeHtml(t.pageImg)}" loading="lazy" alt="صورة ${escapeHtml(t.title)}" />
-          <div class="book-img-cap">🔍 صورة الكتاب الأصلية (اضغط للتكبير)</div>
+          <div class="book-img-cap">🔍 صورة الكتاب الأصلية عالية الدقة (اضغط للزوم)</div>
         </div>
       </div>` : '';
 
-    // Student's Book Listening Comprehension Questions (shown right under Audio & Book Image!)
+    // Student's Book Listening Comprehension Questions (with EXACT official Korean headings & titles!)
     const lQs = isListen ? (sbListenQMap[scKey] || []) : [];
     let listenQsHtml = '';
     if (lQs.length) {
+      const secHeadKr = lQs[0].sectionHeadingKr || '';
+      const secHeadAr = lQs[0].sectionHeadingAr || '';
       listenQsHtml = `<div class="sb-listen-qs">
         <div class="sb-listen-qs-head">
           <span>📝 أسئلة الاستماع من الكتاب (${lQs.length} أسئلة — اسمع وحل الأول!)</span>
         </div>
+        ${secHeadKr ? `<div class="sb-sec-head-kr">${escapeHtml(secHeadKr)}</div>` : ''}
+        ${secHeadAr ? `<div class="sb-sec-head-ar">${escapeHtml(secHeadAr)}</div>` : ''}
         ${lQs.map((q) => {
           const picked = state.sbListenPicked[q.id];
           const hasOpts = q.options && q.options.length > 0 && q.answerIndex >= 0;
@@ -1280,11 +1415,12 @@ function renderSbLessonView() {
             }).join('')}
           </div>` : '';
           return `<div class="wb-ex-card" style="margin-bottom:7px; padding:10px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:5px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:5px; flex-wrap:wrap;">
               ${renderSourceBadge(q.sourceBadge || `📕 SB ${lessonTag} • 듣기`)}
-              ${q.promptAr ? `<span style="font-size:11px; color:var(--muted); font-weight:700;">${escapeHtml(q.promptAr)}</span>` : ''}
+              ${q.promptAr ? `<span style="font-size:11.5px; color:var(--muted); font-weight:700;">${escapeHtml(q.promptAr)}</span>` : ''}
             </div>
-            <div class="wb-qkr" style="margin-bottom:6px;">${escapeHtml(q.num ? (q.num + ') ') : '')}${escapeHtml(q.qKr || '')}</div>
+            ${q.headingKr ? `<div class="sb-q-head-kr">${escapeHtml(q.headingKr)}</div>` : ''}
+            <div class="wb-qkr" style="margin-bottom:6px;">${escapeHtml(q.num && !String(q.qKr || '').startsWith(String(q.num)) ? (q.num + ') ') : '')}${escapeHtml(q.qKr || '')}</div>
             ${optsHtml}
             <button type="button" class="btn btn-sm btn-sblq-ans" data-sblqid="${escapeHtml(q.id)}">${showAns ? '🙈 إخفاء الإجابة' : '👁 إظهار الإجابة النموذجية'}</button>
             <div class="wb-ans-box ${showAns ? '' : 'hidden'}">
@@ -1310,11 +1446,11 @@ function renderSbLessonView() {
     if (isScriptOpen) {
       if (!isLineMode) {
         if (isDialogue) {
-          const krLines = lines.map((ln) => `<div class="dlg-line">${ln.speaker ? `<span class="sent-speaker">${escapeHtml(ln.speaker)}</span>` : ''}${renderSlottedText(ln.kr, activeScObj, 'kr')}</div>`).join('');
+          const krLines = lines.map((ln) => `<div class="dlg-line">${ln.speaker ? `<span class="sent-speaker">${escapeHtml(ln.speaker)}</span>` : ''}${highlightUnitGrammar(renderSlottedText(ln.kr, activeScObj, 'kr'), unitNum)}</div>`).join('');
           const arLines = lines.map((ln) => `<div class="dlg-line">${ln.speaker ? `<span class="sent-speaker">${escapeHtml(ln.speaker)}</span>` : ''}${renderSlottedText(ln.ar, activeScObj, 'ar')}</div>`).join('');
           bodyHtml = `<div class="full-kr-box">${krLines}</div>${isArOpen ? `<div class="full-ar-box">${arLines}</div>` : ''}`;
         } else {
-          const krParagraph = lines.map((ln) => renderSlottedText(ln.kr, activeScObj, 'kr')).join(' ');
+          const krParagraph = lines.map((ln) => highlightUnitGrammar(renderSlottedText(ln.kr, activeScObj, 'kr'), unitNum)).join(' ');
           const arParagraph = lines.map((ln) => renderSlottedText(ln.ar, activeScObj, 'ar')).join(' ');
           bodyHtml = `<div class="full-kr-box">${krParagraph}</div>${isArOpen ? `<div class="full-ar-box">${arParagraph}</div>` : ''}`;
         }
@@ -1323,7 +1459,7 @@ function renderSbLessonView() {
           const fKey = `${scKey}::${lIdx}`;
           const fl = lineFlags[fKey] || 'normal';
           const icon = fl === 'hard' ? '🔴' : fl === 'review' ? '🟡' : fl === 'ok' ? '🟢' : String(lIdx + 1);
-          const krHtml = renderSlottedText(ln.kr, activeScObj, 'kr');
+          const krHtml = highlightUnitGrammar(renderSlottedText(ln.kr, activeScObj, 'kr'), unitNum);
           const arHtml = renderSlottedText(ln.ar, activeScObj, 'ar');
           return `<div class="sentence-item flag-${fl}" data-fkey="${fKey}">
             <div class="sent-num">${icon}</div>
@@ -1366,6 +1502,8 @@ function renderSbLessonView() {
     const hasAudio = hasAudioForKey(scKey);
     const audioBoxHtml = renderAudioBoxHtml(scKey);
 
+    // Exact User-Requested Order for Listening (and clean order for all texts):
+    // 1) Official Book Page Image -> 2) MP3 Audio Player -> 3) Questions (with official headings) -> 4) Script Toggle -> 5) Script/Body -> 6) Scenarios!
     return `<div class="text-block ${isBlockHard ? 'flag-hard' : ''}">
       <div class="text-block-head">
         <div class="text-block-title kr-ltr"><span class="mini-tag ${isCustom ? 'custom' : ''}" style="margin-right:5px;">${escapeHtml(lessonTag)}</span>${escapeHtml(t.title)}</div>
@@ -1378,8 +1516,9 @@ function renderSbLessonView() {
           ${isCustom ? `<button type="button" class="btn-del-mini btn-del-ctext" data-cidx="${cIdx}">🗑</button>` : ''}
         </div>
       </div>
-      ${audioBoxHtml}
+      ${subtitleHtml}
       ${imgHtml}
+      ${audioBoxHtml}
       ${listenQsHtml}
       ${scriptToggleHtml}
       ${bodyHtml}
@@ -1487,6 +1626,47 @@ function renderSbLessonView() {
 
 // ==================== TAB 3: WORKBOOK (FULL 12-PAGE UNITS + VERBATIM 복습 4–6 + UNIFIED QUESTION BANK) ====================
 
+function renderWbTablesHtml(tables, forceReveal = false, prefixId = 'tbl') {
+  if (!Array.isArray(tables) || !tables.length) return '';
+  return tables.map((tbl, ti) => {
+    const tid = tbl._tid || `${prefixId}_${ti}`;
+    const isRevealed = forceReveal || state.wbTableReveal[tid] !== false;
+    // Default: show answers cleanly when studying OR allow hiding all cells to quiz yourself!
+    const groupsHtml = (tbl.groups || []).map((grp) => `
+      <table class="wb-conj-tbl">
+        <thead>
+          <tr>
+            <th>${escapeHtml(grp.headerBase || '원형')}</th>
+            <th>${escapeHtml(grp.headerForm || '')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${(grp.rows || []).map((r) => {
+            const isEx = !!r.isExample;
+            const maskedCls = (!isEx && !isRevealed) ? 'masked' : '';
+            const noteHtml = r.note ? `<span class="conj-note">${escapeHtml(r.note)}</span>` : '';
+            return `<tr>
+              <td class="wb-conj-base">${escapeHtml(r.base || '')}</td>
+              <td class="wb-conj-ans ${isEx ? 'is-example' : maskedCls}" data-isex="${isEx ? '1' : '0'}">${escapeHtml(r.form || '')}${noteHtml}</td>
+            </tr>`;
+          }).join('')}
+        </tbody>
+      </table>`).join('');
+
+    return `<div class="wb-conj-card" data-tid="${escapeHtml(tid)}">
+      <div class="wb-conj-top">
+        <div style="flex:1; min-width:0;">
+          ${tbl.sourceBadge ? `<div style="margin-bottom:4px;">${renderSourceBadge(tbl.sourceBadge)}</div>` : ''}
+          <div class="wb-conj-title-kr">${escapeHtml(tbl.titleKr || ((tbl.num || '1.') + ' 빈칸에 알맞게 쓰세요.'))}</div>
+          ${tbl.titleAr ? `<div class="wb-conj-title-ar">${formatBidiAr(tbl.titleAr)}</div>` : ''}
+        </div>
+        <button type="button" class="btn btn-sm btn-conj-toggle" data-tid="${escapeHtml(tid)}">${isRevealed ? '🙈 اختبر نفسك (إخفاء الجدول)' : '👁 إظهار كل الجدول'}</button>
+      </div>
+      <div class="wb-conj-grid">${groupsHtml}</div>
+    </div>`;
+  }).join('');
+}
+
 function renderWbSectionsHtml(sections, forceReveal, secFilter = 'all') {
   const wbFlags = state.hub.wbFlags || {};
   const visible = (sections || []).filter((s) => secFilter === 'all' || s.id === secFilter);
@@ -1498,11 +1678,12 @@ function renderWbSectionsHtml(sections, forceReveal, secFilter = 'all') {
         ${sec.pageImgs.map((src, idx) => `
           <div class="book-img-thumb" data-zoom="${escapeHtml(src)}">
             <img src="./${escapeHtml(src)}" loading="lazy" alt="صفحة الورك بوك ${idx + 1}" />
-            <div class="book-img-cap">🔍 ${escapeHtml(sec.lessonId)} (${escapeHtml(sec.bookPages || ('صفحة ' + (idx + 1)))})</div>
+            <div class="book-img-cap">🔍 ${escapeHtml(sec.lessonId)} (${escapeHtml(sec.bookPages || ('صفحة ' + (idx + 1)))}) — اضغط للزوم</div>
           </div>`).join('')}
       </div>` : '';
 
     const typeIcon = sec.sectionType === 'vocab' ? '🔤' : sec.sectionType === 'custom' ? '⭐' : '📐';
+    const tablesHtml = renderWbTablesHtml(sec.tables, forceReveal, sec.id);
     const exs = sec.exercises || [];
     let lastGroup = null;
     const exHtml = exs.map((ex, i) => {
@@ -1510,9 +1691,18 @@ function renderWbSectionsHtml(sections, forceReveal, secFilter = 'all') {
       let groupBanner = '';
       if (ex.exGroup && ex.exGroup !== lastGroup) {
         lastGroup = ex.exGroup;
+        const wbChips = (Array.isArray(ex.wordBank) && ex.wordBank.length) ? `
+          <div class="wb-wordbank">
+            <div class="wb-wordbank-lbl">📦 صندوق الكلمات (<span dir="ltr">보기</span>):</div>
+            <div class="wb-wordbank-chips">${ex.wordBank.map((w) => `<span class="wb-wb-chip">${escapeHtml(w)}</span>`).join('')}</div>
+          </div>` : '';
+        const exBox = ex.exampleKr ? `
+          <div class="wb-example-box"><span class="wb-example-lbl">보기 مثال</span>${escapeHtml(ex.exampleKr)}</div>` : '';
         groupBanner = `<div class="wb-group-banner">
           <div class="wb-group-kr">${escapeHtml(ex.exGroup)}</div>
-          ${ex.promptAr ? `<div class="wb-group-ar">${escapeHtml(ex.promptAr)}</div>` : ''}
+          ${ex.promptAr ? `<div class="wb-group-ar">${formatBidiAr(ex.promptAr)}</div>` : ''}
+          ${wbChips}
+          ${exBox}
         </div>`;
       }
       const badge = renderSourceBadge(ex.sourceBadge || `📘 WB ${sec.lessonId} ${sec.bookPages || ''}`, ex.isCustom ? 'custom' : '');
@@ -1527,7 +1717,7 @@ function renderWbSectionsHtml(sections, forceReveal, secFilter = 'all') {
             ${ex.isCustom ? `<button type="button" class="btn-del-mini btn-del-cwb" data-wbid="${escapeHtml(ex.id)}" data-u="${escapeHtml(ex.unitNum || '')}">🗑</button>` : ''}
           </div>
         </div>
-        ${(!ex.exGroup && ex.promptAr) ? `<div class="wb-prompt">${escapeHtml(ex.promptAr)}</div>` : ''}
+        ${(!ex.exGroup && ex.promptAr) ? `<div class="wb-prompt">${formatBidiAr(ex.promptAr)}</div>` : ''}
         <div class="wb-qkr" style="white-space:pre-line;">${escapeHtml(ex.qKr || ex.korean || '')}</div>
         <button type="button" class="btn btn-sm btn-wb-toggle">${forceReveal ? '🙈 إخفاء الإجابة' : '👁 إظهار الإجابة النموذجية (모범 답안)'}</button>
         <div class="wb-ans-box ${forceReveal ? '' : 'hidden'}">
@@ -1537,15 +1727,18 @@ function renderWbSectionsHtml(sections, forceReveal, secFilter = 'all') {
       </div>`;
     }).join('');
 
+    const tblRowsCnt = (sec.tables || []).reduce((acc, t) => acc + (t.groups || []).reduce((a2, g) => a2 + (g.rows || []).length, 0), 0);
     return `<div class="wb-section-block">
       <div class="wb-section-head">
         <div class="wb-section-title">${typeIcon} ${escapeHtml(sec.title)}</div>
         <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
           ${sec.bookPages ? `<span class="src-badge">📘 ${escapeHtml(sec.bookPages)}</span>` : ''}
-          <span class="mini-tag">${exs.length} تمرين</span>
+          ${tblRowsCnt ? `<span class="mini-tag" style="background:#e9efe2; color:#2f5422;">📊 جدول (${tblRowsCnt})</span>` : ''}
+          <span class="mini-tag">${exs.length} سؤال</span>
         </div>
       </div>
       ${imgsHtml}
+      ${tablesHtml}
       ${exHtml}
     </div>`;
   }).join('');
@@ -1581,6 +1774,22 @@ function renderWbExercisesHtml(exercises, forceReveal) {
 
 function bindWbExerciseEvents(container) {
   container.querySelectorAll('.book-img-thumb').forEach((el) => el.addEventListener('click', () => openLightbox('./' + el.dataset.zoom)));
+  container.querySelectorAll('.wb-conj-ans').forEach((cell) => {
+    if (cell.dataset.isex === '1') return;
+    cell.addEventListener('click', () => cell.classList.toggle('masked'));
+  });
+  container.querySelectorAll('.btn-conj-toggle').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tid = btn.dataset.tid;
+      const cur = state.wbTableReveal[tid] !== false;
+      state.wbTableReveal[tid] = !cur;
+      const card = btn.closest('.wb-conj-card');
+      if (card) {
+        card.querySelectorAll('.wb-conj-ans[data-isex="0"]').forEach((c) => c.classList.toggle('masked', cur));
+        btn.textContent = cur ? '👁 إظهار كل الجدول' : '🙈 اختبر نفسك (إخفاء الجدول)';
+      }
+    });
+  });
   container.querySelectorAll('.btn-wb-toggle').forEach((btn) => {
     btn.addEventListener('click', () => {
       const box = btn.nextElementSibling;
@@ -1626,18 +1835,21 @@ function renderWbExercises() {
     state.wbUnitSecFilter = 'all';
   }
 
-  // Render 6-section (12-page) filter chips cleanly
+  // Render 6-section (12-page) filter chips cleanly with exact Lesson + Grammar names!
   const chipsEl = $('wbUnitSecChips');
   if (chipsEl) {
     const totalEx = sections.reduce((acc, s) => acc + (s.exercises || []).length, 0);
     chipsEl.innerHTML = [
-      `<button class="filter-chip ${state.wbUnitSecFilter === 'all' ? 'active' : ''}" data-sec="all">الكل (${totalEx} تمرين • 12 ص)</button>`,
+      `<button class="filter-chip ${state.wbUnitSecFilter === 'all' ? 'active' : ''}" data-sec="all">الكل (${totalEx} سؤال)</button>`,
       ...sections.map((s) => {
-        const shortLbl = s.sectionType === 'vocab' ? `🔤 ${s.lessonId} كلمات`
-          : s.sectionType === 'grammar1' ? `📐 ${s.lessonId} قاعدة 1`
-          : s.sectionType === 'grammar2' ? `📐 ${s.lessonId} قاعدة 2`
-          : '⭐ إضافاتي';
-        return `<button class="filter-chip ${state.wbUnitSecFilter === s.id ? 'active' : ''}" data-sec="${escapeHtml(s.id)}">${shortLbl} (${s.bookPages || ''})</button>`;
+        const icon = s.sectionType === 'vocab' ? '🔤' : s.sectionType === 'custom' ? '⭐' : '📐';
+        const lbl = s.shortLabel
+          ? `${icon} ${escapeHtml(s.shortLabel)}`
+          : (s.sectionType === 'vocab' ? `🔤 ${escapeHtml(s.lessonId)} كلمات`
+            : s.sectionType === 'grammar1' ? `📐 ${escapeHtml(s.lessonId)} قاعدة 1`
+            : s.sectionType === 'grammar2' ? `📐 ${escapeHtml(s.lessonId)} قاعدة 2`
+            : '⭐ إضافاتي');
+        return `<button class="filter-chip ${state.wbUnitSecFilter === s.id ? 'active' : ''}" data-sec="${escapeHtml(s.id)}">${lbl}</button>`;
       }),
     ].join('');
     chipsEl.querySelectorAll('.filter-chip').forEach((c) => {
@@ -2437,7 +2649,9 @@ function renderGrammarCardsHtml(list, forceOpen = false) {
         </table>
       </div>`).join('') : '';
 
-    // Cross-Linked Practice Exercises from Workbook + Review Blocks (with clear Origin Source Badges!)
+    // Cross-Linked Workbook Conjugation Table(s) + Practice Exercises from Workbook & Reviews!
+    const wbTables = isOpen ? getTablesForGrammar(g.id) : [];
+    const wbTablesHtml = wbTables.length ? renderWbTablesHtml(wbTables, false, 'gtbl_' + g.id) : '';
     const practiceList = isOpen ? getExercisesForGrammar(g.id) : [];
     const practiceHtml = practiceList.length ? `
       <details class="gram-practice-box">
@@ -2472,14 +2686,15 @@ function renderGrammarCardsHtml(list, forceOpen = false) {
           <button type="button" class="st-btn hard ${st === 'hard' ? 'active' : ''}" data-st="hard">🔴 محتاجة مراجعة</button>
         </div>
         <div class="g-explain">${formatBidiAr(g.explainAr || '')}</div>
-        ${(g.forms && g.forms.length) ? `<table class="g-table">${g.forms.map((row) => `<tr><td>${formatBidiAr(row[0])}</td><td>${escapeHtml(row[1])}</td></tr>`).join('')}</table>` : ''}
+        ${(g.forms && g.forms.length) ? `<table class="g-table">${g.forms.map((row) => `<tr><td>${formatBidiAr(row[0])}</td><td>${formatBidiAr(row[1])}</td></tr>`).join('')}</table>` : ''}
+        ${wbTablesHtml}
         ${(g.examples && g.examples.length) ? (() => {
-          const isExAr = state.grammarShowExAr || !!state.openAr['gex::' + g.id];
-          return `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
-            <span style="font-size:12px; font-weight:800; color:var(--teal);">✏️ أمثلة الكتاب (${g.examples.length})</span>
-            <button type="button" class="mini-act btn-gex-ar" data-gid="${escapeHtml(g.id)}">${isExAr ? '🙈 إخفاء الترجمة' : '👁 ترجمة الأمثلة'}</button>
+          const isExAr = state.openAr['gex::' + g.id] !== undefined ? !!state.openAr['gex::' + g.id] : state.grammarShowExAr;
+          return `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <span style="font-size:12px; font-weight:800; color:var(--teal);">✏️ أمثلة كتاب القواعد (${g.examples.length} جملة بالترجمة)</span>
+            <button type="button" class="mini-act btn-gex-ar" data-gid="${escapeHtml(g.id)}">${isExAr ? '🙈 إخفاء الترجمة' : '👁 إظهار الترجمة'}</button>
           </div>
-          <div class="g-examples">${g.examples.map((ex) => `<div class="g-ex"><div class="g-ex-kr">${escapeHtml(ex.kr)}</div>${isExAr ? `<div class="g-ex-ar">${escapeHtml(ex.ar)}</div>` : ''}</div>`).join('')}</div>`;
+          <div class="g-examples">${g.examples.map((ex) => `<div class="g-ex ${isExAr ? 'has-ar' : ''}"><div class="g-ex-kr">${escapeHtml(ex.kr)}</div>${isExAr ? `<div class="g-ex-ar">${escapeHtml(ex.ar)}</div>` : ''}</div>`).join('')}</div>`;
         })() : ''}
         ${notesHtml}
         ${compHtml}
@@ -2517,7 +2732,8 @@ function bindGrammarCardEvents(container, onUpdate) {
     if (exArBtn) {
       exArBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        state.openAr['gex::' + gid] = !(state.grammarShowExAr || state.openAr['gex::' + gid]);
+        const cur = state.openAr['gex::' + gid] !== undefined ? !!state.openAr['gex::' + gid] : state.grammarShowExAr;
+        state.openAr['gex::' + gid] = !cur;
         onUpdate();
       });
     }
@@ -3687,7 +3903,21 @@ function bindEvents() {
     });
   });
   $('btnCloseLightbox').addEventListener('click', () => $('imgLightbox').classList.add('hidden'));
-  $('imgLightbox').addEventListener('click', (e) => { if (e.target === $('imgLightbox')) $('imgLightbox').classList.add('hidden'); });
+  $('lightboxStage').addEventListener('click', (e) => { if (e.target === $('lightboxStage')) $('imgLightbox').classList.add('hidden'); });
+  $('lightboxImg').addEventListener('click', () => setLightboxZoom(state.lightboxZoom > 1.1 ? 1 : 2));
+  $('btnZoomOut').addEventListener('click', () => setLightboxZoom(state.lightboxZoom - 0.5));
+  $('btnZoomIn').addEventListener('click', () => setLightboxZoom(state.lightboxZoom + 0.5));
+  document.querySelectorAll('.lightbox-zoom-grp .lb-btn[data-z]').forEach((b) => {
+    b.addEventListener('click', () => setLightboxZoom(Number(b.dataset.z)));
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('imgLightbox').classList.contains('hidden')) $('imgLightbox').classList.add('hidden');
+  });
+  $('btnSbGramHl').addEventListener('click', (e) => {
+    state.sbGramHl = !state.sbGramHl;
+    e.target.classList.toggle('active', state.sbGramHl);
+    renderSbLessonView();
+  });
   $('btnJumpLessonSpeaking').addEventListener('click', () => {
     const uNum = state.selectedUnitNum;
     state.speakingFilter = 'all';
@@ -3878,8 +4108,9 @@ function bindEvents() {
   // Grammar
   $('btnGrammarShowExAr').addEventListener('click', (e) => {
     state.grammarShowExAr = !state.grammarShowExAr;
+    Object.keys(state.openAr).forEach((k) => { if (k.startsWith('gex::')) delete state.openAr[k]; });
     e.target.classList.toggle('active', state.grammarShowExAr);
-    e.target.textContent = state.grammarShowExAr ? '🙈 إخفاء ترجمة الأمثلة' : '👁 ترجمة الأمثلة';
+    e.target.textContent = state.grammarShowExAr ? '🙈 إخفاء ترجمة الأمثلة' : '👁 إظهار ترجمة الأمثلة';
     renderGrammarTab();
   });
   $('grammarFilterChips').querySelectorAll('.filter-chip').forEach((c) => {

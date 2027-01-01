@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kd-snu2b-v11';
+const CACHE_NAME = 'kd-snu2b-v12';
 const ASSETS = ['./', './index.html', './styles.css', './data_2b.js', './snu2b_books.js', './wb_full_2b.js', './app.js', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {

@@ -470,30 +470,65 @@ html, body {
   position: fixed;
   inset: 0;
   z-index: 200;
-  background: rgba(8, 18, 16, 0.92);
+  background: rgba(8, 18, 16, 0.95);
   display: flex;
   flex-direction: column;
+  padding: 0;
+}
+.lightbox-bar {
+  display: flex;
+  justify-content: space-between;
   align-items: center;
-  justify-content: center;
-  padding: 16px;
+  gap: 8px;
+  padding: 10px 12px;
+  background: rgba(15, 34, 30, 0.96);
+  border-bottom: 1px solid rgba(255,255,255,0.12);
+  flex-shrink: 0;
+  direction: ltr;
 }
-.lightbox img {
-  max-width: 100%;
-  max-height: 86dvh;
-  border-radius: 10px;
-  box-shadow: 0 12px 36px rgba(0,0,0,0.45);
-}
-.lightbox-close {
-  margin-top: 12px;
-  background: #fff;
-  color: var(--teal);
-  border: none;
+.lightbox-zoom-grp { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+.lb-btn {
+  border: 1px solid rgba(255,255,255,0.28);
+  background: rgba(255,255,255,0.12);
+  color: #fff;
   border-radius: 999px;
-  padding: 8px 22px;
-  font-size: 14px;
+  padding: 5px 11px;
+  font-size: 12.5px;
   font-weight: 800;
   cursor: pointer;
   font-family: inherit;
+}
+.lb-btn.active { background: var(--teal); border-color: #6ee7d8; color: #fff; }
+.lb-btn.lb-close { background: #fff; color: var(--teal-dark); border-color: #fff; }
+.lightbox-stage {
+  flex: 1;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y pinch-zoom;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 14px;
+}
+.lightbox-stage.zoomed { justify-content: flex-start; }
+.lightbox-stage img {
+  display: block;
+  width: 100%;
+  max-width: 820px;
+  height: auto;
+  border-radius: 8px;
+  box-shadow: 0 12px 36px rgba(0,0,0,0.5);
+  transition: width 0.16s ease;
+  cursor: zoom-in;
+}
+.lightbox-stage.zoomed img { max-width: none; cursor: zoom-out; }
+.lightbox-hint {
+  text-align: center;
+  font-size: 11.5px;
+  color: rgba(255,255,255,0.75);
+  padding: 6px 10px calc(6px + var(--safe-bottom));
+  background: rgba(15, 34, 30, 0.92);
+  flex-shrink: 0;
 }
 
 /* Strict LTR for Korean headers & patterns */
@@ -554,16 +589,31 @@ html, body {
 .st-btn.ok.active { background: var(--green); color: #fff; border-color: var(--green); }
 .st-btn.review.active { background: var(--amber); color: #fff; border-color: var(--amber); }
 .st-btn.hard.active { background: var(--red); color: #fff; border-color: var(--red); }
-.g-explain { font-size: 13px; line-height: 1.65; color: var(--text); background: #f8fbfa; padding: 9px 11px; border-radius: 10px; margin-bottom: 9px; }
+.g-explain { font-size: 13px; line-height: 1.7; color: var(--text); background: #f8fbfa; padding: 10px 12px; border-radius: 10px; margin-bottom: 9px; direction: rtl; text-align: right; white-space: pre-line; }
 .g-table { width: 100%; border-collapse: collapse; margin-bottom: 9px; font-size: 12px; }
 .g-table td { border: 1px solid var(--border); padding: 6px 8px; }
-.g-table td:first-child { background: #f2f8f7; font-weight: 700; color: var(--teal-dark); width: 46%; }
+.g-table td:first-child { background: #f2f8f7; font-weight: 700; color: var(--teal-dark); width: 46%; direction: rtl; text-align: right; }
 .g-table td:last-child { direction: ltr; text-align: left; font-family: "Noto Sans KR", sans-serif; font-weight: 700; }
 .g-examples { margin-bottom: 9px; }
-.g-ex { padding: 6px 9px; border-right: 3px solid var(--teal); background: #fbfdfd; margin-bottom: 5px; border-radius: 6px; }
-.g-ex-kr { direction: ltr; text-align: left; font-family: "Noto Sans KR", sans-serif; font-weight: 700; font-size: 13px; }
-.g-ex-ar { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
-.g-tip { background: var(--amber-soft); border: 1px solid var(--amber-border); border-radius: 10px; padding: 8px 10px; font-size: 12px; line-height: 1.6; color: #6b4200; margin-bottom: 9px; }
+.g-ex {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 5px;
+  padding: 8px 10px;
+  border-right: 3.5px solid var(--teal);
+  background: #fbfdfd;
+  border: 1px solid #e3efed;
+  border-right-width: 3.5px;
+  border-right-color: var(--teal);
+  margin-bottom: 6px;
+  border-radius: 8px;
+}
+@media (min-width: 620px) {
+  .g-ex.has-ar { grid-template-columns: 1.12fr 1fr; gap: 12px; align-items: start; direction: ltr; }
+}
+.g-ex-kr { direction: ltr; text-align: left; font-family: "Noto Sans KR", sans-serif; font-weight: 700; font-size: 13.5px; line-height: 1.55; white-space: pre-line; color: var(--text); }
+.g-ex-ar { direction: rtl; text-align: right; font-size: 13px; color: #2b403c; line-height: 1.6; white-space: pre-line; }
+.g-tip { background: var(--amber-soft); border: 1px solid var(--amber-border); border-radius: 10px; padding: 8px 10px; font-size: 12.5px; line-height: 1.65; color: #6b4200; margin-bottom: 9px; direction: rtl; text-align: right; }
 
 /* Tips & Quiz */
 .tips-card { margin-top: 10px; border: 1.5px solid var(--red-border); background: #fff9f9; border-radius: 12px; overflow: hidden; }
@@ -985,4 +1035,270 @@ html, body {
   font-weight: 800;
   color: var(--teal-dark);
   margin-bottom: 5px;
+}
+
+/* Strict RTL for all Arabic text blocks */
+.wb-prompt, .wb-group-ar, .wb-ans-ar, .sp-qar, .sp-ans-ar, .g-notes-list, .g-comp-exar {
+  direction: rtl;
+  text-align: right;
+}
+
+/* Lesson Grammar Color Highlighting inside Texts */
+.gram-legend-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+  background: #f8fbfa;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 7px 10px;
+  margin-bottom: 10px;
+}
+.gram-legend-lbl { font-size: 11.5px; font-weight: 800; color: var(--muted); margin-left: 4px; }
+.ghl-pill {
+  display: inline-block;
+  font-family: "Noto Sans KR", sans-serif;
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  direction: ltr;
+}
+.ghl-mark {
+  display: inline;
+  padding: 0 3px;
+  border-radius: 4px;
+  font-weight: 800;
+  border-bottom: 2px solid transparent;
+}
+.ghl-1 { background: #ccfbf1; color: #0f5c54; border-bottom-color: #14b8a6; }
+.ghl-2 { background: #f3e8ff; color: #6b21a8; border-bottom-color: #a855f7; }
+.ghl-3 { background: #dbeafe; color: #1e40af; border-bottom-color: #3b82f6; }
+.ghl-4 { background: #fef3c7; color: #92400e; border-bottom-color: #f59e0b; }
+
+/* Student's Book Official Section & Question Headings */
+.sb-subtitle-kr {
+  direction: ltr;
+  text-align: left;
+  font-family: "Noto Sans KR", sans-serif;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #385953;
+  background: #f1f8f6;
+  border-left: 3px solid var(--teal);
+  padding: 5px 9px;
+  border-radius: 6px;
+  margin-bottom: 8px;
+}
+.sb-sec-head-kr {
+  direction: ltr;
+  text-align: left;
+  font-family: "Noto Sans KR", sans-serif;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--teal-dark);
+  background: #e9f5f3;
+  padding: 7px 10px;
+  border-radius: 8px;
+  margin-bottom: 6px;
+}
+.sb-sec-head-ar {
+  direction: rtl;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  margin-bottom: 7px;
+}
+.sb-q-head-kr {
+  direction: ltr;
+  text-align: left;
+  font-family: "Noto Sans KR", sans-serif;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--blue);
+  margin-bottom: 4px;
+}
+
+/* Visual Arrow Symbol inside Grammar & Workbook Explanations */
+.arr-sym {
+  display: inline-block;
+  color: var(--teal);
+  font-weight: 800;
+  margin: 0 3px;
+}
+
+/* Book-Fidelity Workbook Conjugation Tables (Sage-Green / Crisp Grid) */
+.wb-conj-card {
+  background: #ffffff;
+  border: 1.5px solid #c9dec6;
+  border-radius: 13px;
+  padding: 11px 12px;
+  margin: 10px 0 12px;
+  box-shadow: 0 2px 8px rgba(15,109,99,0.05);
+}
+.wb-conj-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.wb-conj-title-kr {
+  direction: ltr;
+  text-align: left;
+  font-family: "Noto Sans KR", sans-serif;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #3d6b2c;
+}
+.wb-conj-title-ar {
+  direction: rtl;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.wb-conj-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 10px;
+  direction: ltr;
+}
+.wb-conj-tbl {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0 4px;
+  direction: ltr;
+  font-family: "Noto Sans KR", sans-serif;
+}
+.wb-conj-tbl th {
+  font-size: 13px;
+  font-weight: 800;
+  color: #2f5422;
+  background: #f3f7ef;
+  padding: 7px 9px;
+  text-align: center;
+  border-bottom: 2px solid #c5dbb8;
+}
+.wb-conj-tbl th:first-child { border-radius: 8px 0 0 8px; width: 42%; }
+.wb-conj-tbl th:last-child { border-radius: 0 8px 8px 0; }
+.wb-conj-tbl td {
+  padding: 7px 9px;
+  font-size: 13.5px;
+  font-weight: 700;
+  text-align: center;
+}
+.wb-conj-base {
+  background: #e9efe2;
+  color: #1f3318;
+  border-radius: 7px 0 0 7px;
+  border-left: 3px solid #8bb374;
+}
+.wb-conj-ans {
+  background: #f5f6f3;
+  color: var(--teal-dark);
+  border-radius: 0 7px 7px 0;
+  cursor: pointer;
+  user-select: none;
+  position: relative;
+}
+.wb-conj-ans.is-example {
+  color: #7c877c;
+  font-style: italic;
+  background: #f0f2ee;
+  cursor: default;
+}
+.wb-conj-ans.masked {
+  color: transparent;
+  background: #eef4f2;
+  border: 1px dashed #9fc5be;
+}
+.wb-conj-ans.masked::after {
+  content: '👁 اضغط للإجابة';
+  color: var(--teal);
+  font-family: "Noto Sans Arabic", sans-serif;
+  font-size: 11px;
+  font-weight: 800;
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.conj-note {
+  display: inline-block;
+  font-family: "Noto Sans Arabic", sans-serif;
+  font-size: 10px;
+  font-weight: 800;
+  background: var(--amber-soft);
+  color: #8c5500;
+  border: 1px solid var(--amber-border);
+  border-radius: 999px;
+  padding: 0 6px;
+  margin-left: 5px;
+  direction: rtl;
+  vertical-align: middle;
+}
+
+/* Workbook <보기> Word Bank & Official Example Box */
+.wb-wordbank {
+  background: #f4faf9;
+  border: 1.5px dashed #8bc4ba;
+  border-radius: 10px;
+  padding: 8px 10px;
+  margin: 7px 0;
+}
+.wb-wordbank-lbl {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--teal-dark);
+  margin-bottom: 5px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.wb-wordbank-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  direction: ltr;
+}
+.wb-wb-chip {
+  font-family: "Noto Sans KR", sans-serif;
+  font-size: 12.5px;
+  font-weight: 800;
+  background: #fff;
+  color: var(--teal-dark);
+  border: 1px solid #b5dad3;
+  border-radius: 8px;
+  padding: 3px 9px;
+}
+.wb-example-box {
+  background: #fffdf4;
+  border: 1px solid #ebd79a;
+  border-left: 3.5px solid #d49b1a;
+  border-radius: 8px;
+  padding: 7px 10px;
+  margin: 7px 0;
+  direction: ltr;
+  text-align: left;
+  font-family: "Noto Sans KR", sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  color: #5c4200;
+  white-space: pre-line;
+}
+.wb-example-lbl {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 800;
+  background: #f7e6b2;
+  color: #6b4200;
+  border-radius: 5px;
+  padding: 1px 6px;
+  margin-right: 6px;
 }
