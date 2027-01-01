@@ -365,8 +365,15 @@ async function handleAudioFilePicked(file) {
   }
 }
 
+function getAudioMeta(trackKey) {
+  const userMeta = state.hub.textAudio && state.hub.textAudio[trackKey];
+  if (userMeta) return userMeta.deleted ? null : userMeta;
+  const defAudio = BOOKS().defaultAudio || {};
+  return defAudio[trackKey] || null;
+}
+
 async function downloadAudioFromDrive(trackKey, autoPlay = true) {
-  const meta = state.hub.textAudio && state.hub.textAudio[trackKey];
+  const meta = getAudioMeta(trackKey);
   if (!meta || !meta.fileId) return;
   if (state.audioDownloading[trackKey]) return;
 
@@ -398,39 +405,46 @@ async function downloadAudioFromDrive(trackKey, autoPlay = true) {
 
 async function removeAudioForKey(trackKey) {
   if (!confirm('متأكد إنك عايز تشيل الملف الصوتي ده؟')) return;
-  const meta = state.hub.textAudio && state.hub.textAudio[trackKey];
+  const userMeta = state.hub.textAudio && state.hub.textAudio[trackKey];
+  const hasDefault = !!(BOOKS().defaultAudio && BOOKS().defaultAudio[trackKey]);
   if (state.audioBlobUrls[trackKey]) {
     try { URL.revokeObjectURL(state.audioBlobUrls[trackKey]); } catch {}
     delete state.audioBlobUrls[trackKey];
   }
   await audioDbDelete(trackKey);
-  if (state.hub.textAudio && state.hub.textAudio[trackKey]) {
+  if (!state.hub.textAudio) state.hub.textAudio = {};
+  if (hasDefault) {
+    state.hub.textAudio[trackKey] = { deleted: true };
+    saveHubCloud(true);
+  } else if (userMeta) {
     delete state.hub.textAudio[trackKey];
     saveHubCloud(true);
-  }
-  if (meta && meta.fileId) {
-    apiPost({ action: 'app_delete_audio', fileId: meta.fileId }).catch(() => {});
+    if (userMeta.fileId) {
+      apiPost({ action: 'app_delete_audio', fileId: userMeta.fileId }).catch(() => {});
+    }
   }
   refreshAudioViews();
-  showToast('🗑 تم حذف الملف الصوتي');
+  showToast('🗑 تم إزالة الملف الصوتي');
 }
 
 function hasAudioForKey(trackKey) {
-  return !!((state.hub.textAudio && state.hub.textAudio[trackKey]) || state.localAudioKeys.has(trackKey) || state.audioBlobUrls[trackKey]);
+  return !!(getAudioMeta(trackKey) || state.localAudioKeys.has(trackKey) || state.audioBlobUrls[trackKey]);
 }
 
 function renderAudioBoxHtml(trackKey) {
   if (!hasAudioForKey(trackKey)) return '';
-  const meta = (state.hub.textAudio && state.hub.textAudio[trackKey]) || null;
+  const meta = getAudioMeta(trackKey);
   const name = (meta && meta.name) || state.localAudioNames[trackKey] || 'audio.mp3';
   const isUploading = !!state.audioUploading[trackKey];
   const isDownloading = !!state.audioDownloading[trackKey];
   const blobUrl = state.audioBlobUrls[trackKey] || '';
   const isLocal = state.localAudioKeys.has(trackKey);
+  const driveUrl = (meta && meta.url) || (meta && meta.fileId ? `https://drive.google.com/file/d/${meta.fileId}/view` : '');
+  const isLarge = meta && meta.size && Number(meta.size) > 12 * 1024 * 1024;
 
   const syncPill = isUploading
     ? '<span class="audio-sync-pill uploading">⏳ جاري الرفع...</span>'
-    : (meta && meta.fileId ? '<span class="audio-sync-pill">☁️ متزامن</span>' : '<span class="audio-sync-pill">📱 محلي</span>');
+    : (meta && meta.fileId ? '<span class="audio-sync-pill">☁️ Drive</span>' : '<span class="audio-sync-pill">📱 محلي</span>');
 
   let playerHtml = '';
   if (blobUrl) {
@@ -455,10 +469,18 @@ function renderAudioBoxHtml(trackKey) {
         <button type="button" class="audio-ctl-btn audio-ctl-speed" data-spd="1.25">1.25x</button>
         <button type="button" class="audio-ctl-btn audio-ctl-loop">🔁 تكرار</button>
       </div>`;
+  } else if (isLarge && driveUrl) {
+    playerHtml = `
+      <div class="row-2">
+        <button type="button" class="btn btn-primary btn-sm btn-audio-fetch" data-akey="${escapeHtml(trackKey)}" ${isDownloading ? 'disabled' : ''}>
+          ${isDownloading ? '⏳ جاري التحميل...' : '▶️ تشغيل داخل التطبيق'}
+        </button>
+        <a class="btn btn-sm" href="${escapeHtml(driveUrl)}" target="_blank" rel="noopener">☁️ تشغيل من Drive</a>
+      </div>`;
   } else {
     playerHtml = `
       <button type="button" class="btn btn-primary btn-sm btn-full btn-audio-fetch" data-akey="${escapeHtml(trackKey)}" ${isDownloading ? 'disabled' : ''}>
-        ${isDownloading ? '⏳ جاري تحميل الملف الصوتي من Google Drive...' : '▶️ تحميل وتشغيل الصوت من Google Drive'}
+        ${isDownloading ? '⏳ جاري تحميل الصوت...' : '▶️ تشغيل الصوت (يتحفظ أوفلاين بعد أول مرة)'}
       </button>`;
   }
 
@@ -1289,8 +1311,26 @@ function renderWbExercises() {
 }
 
 function renderWbListening() {
-  const tracks = (BOOKS().reviewListening && BOOKS().reviewListening[state.wbListenRev]) || [];
-  $('wbListeningBox').innerHTML = tracks.map((tr, tIdx) => {
+  const rev = state.wbListenRev;
+  const revLabel = rev === 'rev4' ? '복습 4 (الوحدات 10–12)' : rev === 'rev5' ? '복습 5 (الوحدات 13–15)' : '복습 6 (الوحدات 16–18)';
+  const tracks = (BOOKS().reviewListening && BOOKS().reviewListening[rev]) || [];
+
+  // Official Full Review Listening + Pronunciation Audio Panel (pre-linked from Drive!)
+  const reviewKeys = [
+    { key: `wb_full::${rev}::listen`, label: `🎧 الاستماع الكامل لـ ${revLabel}` },
+    { key: `wb_full::${rev}::pron1`, label: '🗣️ نطق 1 (발음 1)' },
+    { key: `wb_full::${rev}::pron2`, label: '🗣️ نطق 2 (발음 2)' },
+    { key: `wb_full::${rev}::pron3`, label: '🗣️ نطق 3 (발음 3)' },
+    { key: `wb_full::${rev}::pron4`, label: '🗣️ نطق 4 (발음 4)' },
+  ].filter((x) => hasAudioForKey(x.key));
+
+  const officialAudioHtml = reviewKeys.length ? `
+    <div class="panel-card" style="border:1.5px solid #b5dad3; background:#f7fcfb;">
+      <h2 style="margin-bottom:8px;">🎧 الصوتيات الرسمية لـ ${revLabel}</h2>
+      ${reviewKeys.map((rk) => renderAudioBoxHtml(rk.key)).join('')}
+    </div>` : '';
+
+  $('wbListeningBox').innerHTML = officialAudioHtml + (tracks.map((tr, tIdx) => {
     const wKey = `wb::${state.wbListenRev}::${tIdx}`;
     const isLineMode = !!state.lineByLineBlocks[wKey];
     const lines = tr.lines || [];
@@ -1321,7 +1361,7 @@ function renderWbListening() {
       ${audioBoxHtml}
       ${bodyHtml}
     </div>`;
-  }).join('') || '<div class="panel-card">لا توجد نصوص استماع.</div>';
+  }).join('') || '<div class="panel-card">لا توجد نصوص استماع.</div>');
 
   $('wbListeningBox').querySelectorAll('.btn-wb-mode').forEach((btn) => {
     btn.addEventListener('click', () => {
