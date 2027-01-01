@@ -81,6 +81,7 @@ const state = {
   writingFilter: 'all',
   writingShowAllAr: false,
   writingWongojiMode: true,
+  openWritingIds: new Set(['wr_u10']),
   wrEditCtx: null,
   lightboxZoom: 1,
   wbTableReveal: {},
@@ -957,8 +958,10 @@ function renderAll() {
   renderSpeakingTab();
   renderGrammarTab();
   renderPronunciationTab();
-  renderBlankWongojiSheet();
-  renderWritingTab();
+  if (state.activeTab === 'writing') {
+    renderBlankWongojiSheet();
+    renderWritingTab();
+  }
   renderReviewBank();
 }
 
@@ -1531,7 +1534,7 @@ function renderSbLessonView() {
   // If user selected 'writing' or 'all', also attach the rich 2-Model Editable Writing Card for this Unit!
   const unitWr = (skf === 'all' || skf === 'writing') ? getAllWriting().find((x) => x.id === `wr_u${unitNum}`) : null;
   if (unitWr) {
-    $('sbTextsBox').innerHTML += `<div class="unit-header">✍️ نموذجَي الكتابة للوحدة (${unitNum}단원 — برجرافين بلغة بسيطة وقواعد 2B)</div>` + renderWritingCardsHtml([unitWr], state.sbShowAllAr);
+    $('sbTextsBox').innerHTML += `<div class="unit-header">✍️ نموذجَي الكتابة للوحدة (${unitNum}단원 — فورما TOPIK 300자 원고지)</div>` + renderWritingCardsHtml([unitWr], state.sbShowAllAr, true);
     bindWritingCardEvents($('sbTextsBox'), [unitWr], () => renderSbLessonView());
   }
 
@@ -2049,7 +2052,7 @@ function renderWbListening() {
     const w = revData.writing || {};
     const wrItem = getAllWriting().find((x) => x.id === `wr_${rev}`);
     if (wrItem) {
-      html = renderWritingCardsHtml([wrItem], state.wbRevShowAllAr);
+      html = renderWritingCardsHtml([wrItem], state.wbRevShowAllAr, true);
     } else {
       const wArKey = 'revwrite::' + rev;
       const isWArOpen = state.wbRevShowAllAr || !!state.openAr[wArKey];
@@ -3027,7 +3030,7 @@ function printBlankWongojiSheet() {
 
 // ==================== DEDICATED WRITING BANK (✍️ 12 OFFICIAL TOPICS — DUAL 300자 TOPIK 원고지 MODELS!) ====================
 
-function renderWritingCardsHtml(list, showAllAr = false) {
+function renderWritingCardsHtml(list, showAllAr = false, forceExpand = false) {
   const flags = state.hub.writingFlags || {};
   const overrides = state.hub.writingOverrides || {};
   const useGrid = state.writingWongojiMode !== false;
@@ -3038,9 +3041,10 @@ function renderWritingCardsHtml(list, showAllAr = false) {
     if (useGrid) return renderWongojiHtml(kr, { minRows: 15 });
     return `<div class="wr-essay-kr">${highlightUnitGrammar(escapeHtml(kr), unitNum)}</div>`;
   };
-  return list.map((w) => {
+  return list.map((w, idx) => {
     const ov = overrides[w.id] || {};
     const isHard = flags[w.id] === 'hard';
+    const isExpanded = forceExpand || list.length === 1 || state.openWritingIds.has(w.id);
     const isArOpen = showAllAr || !!state.openAr['wr::' + w.id];
     const e1Title = ov.e1Title !== undefined ? ov.e1Title : (w.essay1Title || 'فكرة 1 (برجرافين)');
     const e1Kr = ov.e1Kr !== undefined ? ov.e1Kr : (w.essay1Kr || '');
@@ -3050,23 +3054,10 @@ function renderWritingCardsHtml(list, showAllAr = false) {
     const e2Ar = ov.e2Ar !== undefined ? ov.e2Ar : (w.essay2Ar || '');
     const customList = ov.customEssays || [];
 
-    return `<div class="sp-card ${isHard ? 'flag-hard' : ''}" data-wrid="${escapeHtml(w.id)}">
-      <div class="sp-top">
-        <div class="sp-badges">
-          ${renderSourceBadge(w.sourceBadge || (w.isCustom ? '⭐ موضوعك الخاص' : '✍️ كتابة'), w.sourceType === 'wb' ? 'rev' : w.isCustom ? 'custom' : '')}
-          ${(w.grammarUsed || []).map((gr) => `<span class="sp-gram">${escapeHtml(gr)}</span>`).join('')}
-        </div>
-        <div style="display:flex; gap:5px; align-items:center;">
-          <button type="button" class="mini-act btn-wr-ar">${isArOpen ? '🙈 ترجمة' : '👁 ترجمة'}</button>
-          <button type="button" class="btn btn-sm ${isHard ? 'btn-danger' : ''} btn-wr-flag">${isHard ? '🔴 للمراجعة' : '⚪ علّم'}</button>
-          ${w.isCustom ? `<button type="button" class="btn-del-mini btn-wr-del-topic">🗑</button>` : ''}
-        </div>
-      </div>
-
-      ${w.pageImg ? `<div class="book-img-strip"><div class="book-img-thumb" data-zoom="${escapeHtml(w.pageImg)}"><img src="./${escapeHtml(w.pageImg)}" loading="lazy" alt="صفحة الكتابة" /><div class="book-img-cap">🔍 صفحة الكتابة الأصلية (اضغط للزوم)</div></div></div>` : ''}
-
-      <div class="sp-qkr" style="margin-bottom:4px;">${escapeHtml(w.titleKr || '')}</div>
-      ${w.titleAr ? `<div style="font-size:13px; color:var(--teal-dark); font-weight:700; margin-bottom:5px;">${escapeHtml(w.titleAr)}</div>` : ''}
+    const collapsedBody = !isExpanded ? `
+      <button type="button" class="btn btn-primary btn-sm btn-full btn-wr-expand" style="margin-top:8px;">📝 فتح الموضوع والحلّين في ورقة TOPIK (300자 원고지) ▾</button>
+    ` : `
+      ${w.pageImg ? `<div class="book-img-strip" style="margin-top:8px;"><div class="book-img-thumb" data-zoom="${escapeHtml(w.pageImg)}"><img src="./${escapeHtml(w.pageImg)}" loading="lazy" alt="صفحة الكتابة" /><div class="book-img-cap">🔍 صفحة الكتابة الأصلية (اضغط للزوم)</div></div></div>` : ''}
       ${w.promptKr ? `<div class="wb-qkr" style="font-size:13px; white-space:pre-line; margin-bottom:5px;">${escapeHtml(w.promptKr)}</div>` : ''}
       ${(isArOpen && w.promptAr) ? `<div class="wb-prompt" style="margin-bottom:8px;">${escapeHtml(w.promptAr)}</div>` : ''}
       ${(Array.isArray(w.vocabUsed) && w.vocabUsed.length) ? `<div class="wr-vocab-row"><span class="wr-vocab-lbl">🔤 كلمات الوحدة المستخدمة:</span>${w.vocabUsed.map((v) => `<span class="wr-vocab-chip">${escapeHtml(v)}</span>`).join('')}</div>` : ''}
@@ -3111,6 +3102,25 @@ function renderWritingCardsHtml(list, showAllAr = false) {
       </div>`).join('')}
 
       <button type="button" class="btn btn-sm btn-wr-add-custom" style="margin-top:4px;">➕ اكتب قطعتك الخاصة على الموضوع ده</button>
+    `;
+
+    return `<div class="sp-card ${isHard ? 'flag-hard' : ''}" data-wrid="${escapeHtml(w.id)}">
+      <div class="sp-top">
+        <div class="sp-badges">
+          ${renderSourceBadge(w.sourceBadge || (w.isCustom ? '⭐ موضوعك الخاص' : '✍️ كتابة'), w.sourceType === 'wb' ? 'rev' : w.isCustom ? 'custom' : '')}
+          ${(w.grammarUsed || []).map((gr) => `<span class="sp-gram">${escapeHtml(gr)}</span>`).join('')}
+        </div>
+        <div style="display:flex; gap:5px; align-items:center;">
+          ${!forceExpand && list.length > 1 ? `<button type="button" class="mini-act btn-wr-expand">${isExpanded ? '▴ طي' : '▾ فتح'}</button>` : ''}
+          ${isExpanded ? `<button type="button" class="mini-act btn-wr-ar">${isArOpen ? '🙈 ترجمة' : '👁 ترجمة'}</button>` : ''}
+          <button type="button" class="btn btn-sm ${isHard ? 'btn-danger' : ''} btn-wr-flag">${isHard ? '🔴 للمراجعة' : '⚪ علّم'}</button>
+          ${w.isCustom ? `<button type="button" class="btn-del-mini btn-wr-del-topic">🗑</button>` : ''}
+        </div>
+      </div>
+
+      <div class="sp-qkr" style="margin-bottom:4px;">${escapeHtml(w.titleKr || '')}</div>
+      ${w.titleAr ? `<div style="font-size:13px; color:var(--teal-dark); font-weight:700; margin-bottom:2px;">${escapeHtml(w.titleAr)}</div>` : ''}
+      ${collapsedBody}
     </div>`;
   }).join('');
 }
@@ -3181,6 +3191,14 @@ function bindWritingCardEvents(container, list, onRefresh) {
       return state.hub.writingOverrides[wid];
     };
 
+    card.querySelectorAll('.btn-wr-expand').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (state.openWritingIds.has(wid)) state.openWritingIds.delete(wid);
+        else state.openWritingIds.add(wid);
+        onRefresh();
+      });
+    });
+
     const arBtn = card.querySelector('.btn-wr-ar');
     if (arBtn) {
       arBtn.addEventListener('click', () => {
@@ -3244,17 +3262,20 @@ function bindWritingCardEvents(container, list, onRefresh) {
       });
     });
 
-    card.querySelector('.btn-wr-add-custom').addEventListener('click', () => {
-      openWritingEditor({
-        wid,
-        kind: 'custom_add',
-        modalTitle: '⭐ اكتب قطعتك الخاصة على الموضوع',
-        title: '',
-        kr: '',
-        ar: '',
-        onRefresh,
+    const addCustomBtn = card.querySelector('.btn-wr-add-custom');
+    if (addCustomBtn) {
+      addCustomBtn.addEventListener('click', () => {
+        openWritingEditor({
+          wid,
+          kind: 'custom_add',
+          modalTitle: '⭐ اكتب قطعتك الخاصة على الموضوع',
+          title: '',
+          kr: '',
+          ar: '',
+          onRefresh,
+        });
       });
-    });
+    }
 
     card.querySelectorAll('.btn-wr-edit-custom').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -4018,7 +4039,7 @@ function switchTab(tab, fromBack = false) {
   else if (tab === 'workbook') $('viewWorkbook').classList.remove('hidden');
   else if (tab === 'speaking') $('viewSpeaking').classList.remove('hidden');
   else if (tab === 'grammar') $('viewGrammar').classList.remove('hidden');
-  else if (tab === 'writing') $('viewWriting').classList.remove('hidden');
+  else if (tab === 'writing') { $('viewWriting').classList.remove('hidden'); renderBlankWongojiSheet(); renderWritingTab(); }
   else if (tab === 'pronunciation') $('viewPronunciation').classList.remove('hidden');
   else if (tab === 'review') $('viewReviewBank').classList.remove('hidden');
   else if (tab === 'settings') $('viewSettings').classList.remove('hidden');
