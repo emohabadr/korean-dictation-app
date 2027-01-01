@@ -29,6 +29,9 @@ const EMPTY_HUB = {
   wbFlags: {},          // "wb_10-1_1" -> "hard"
   speakingFlags: {},    // "sp_..." -> "hard"
   speakingOverrides: {},// "sp_..." -> { easyKr?, easyAr?, hideEasy?, advKr?, advAr?, hideAdv?, customAnswers?: [{kr, ar}] }
+  writingFlags: {},     // "wr_..." -> "hard"
+  writingOverrides: {}, // "wr_..." -> { e1Title?, e1Kr?, e1Ar?, hideE1?, e2Title?, e2Kr?, e2Ar?, hideE2?, customEssays?: [{title, kr, ar}] }
+  customWriting: [],    // [{ id, unitNum, sourceType: 'custom', sourceBadge, titleKr, titleAr, promptKr, promptAr, grammarUsed: [], essay1Title, essay1Kr, essay1Ar, isCustom: true }]
   customVocab: {},      // { "10": [{ id, kr, ar }] }
   customTexts: {},      // { "10": [{ id, title, skill, lines: [{ speaker, kr, ar }] }] }
   customGrammar: [],    // [{ id, unitNum, lessonId, reviewId, pattern, title, explainAr, forms, examples, tipAr, isCustom: true }]
@@ -66,6 +69,19 @@ const state = {
   sbSkillFilter: 'all',
   activeScenarios: {},  // "10-1::0" -> -1 (Original) | 0 | 1 | 2
   lineByLineBlocks: {}, // "10-2::0" or "wb::rev4::0" -> true for line-by-line mode (default false = Full-Flow!)
+  // Translations HIDDEN by default everywhere (compact, zero-scroll-bloat!)
+  sbShowAllAr: false,
+  vocabShowAllAr: false,
+  wbRevShowAllAr: false,
+  speakingShowAllAr: false,
+  grammarShowExAr: false,
+  pronFilter: 'all',
+  pronShowAllAr: false,
+  writingFilter: 'all',
+  writingShowAllAr: false,
+  wrEditCtx: null,
+  openAr: {},           // per-card / per-block Arabic reveal toggles
+  sbListenPicked: {},   // interactive answers for SB listening comprehension questions
   // Universal Add Modal (Camera + Manual across all sections)
   uAdd: { section: 'vocab', mode: 'cam', imageBase64: '' },
   // Audio Attachments (IndexedDB + Google Drive Sync)
@@ -125,9 +141,21 @@ function getUnitInfo(unitNum) {
   return list.find((u) => u.unitNum === String(unitNum)) || list[0];
 }
 
+function isPronunciationText(t) {
+  return !!(t && String(t.title || '').trim().startsWith('발음'));
+}
+
+function isCultureText(t) {
+  if (!t) return false;
+  if (isPronunciationText(t)) return false;
+  const title = String(t.title || '').trim();
+  return title.startsWith('문화') || t.skill === 'culture' || t.kind === 'culture';
+}
+
 function getTextSkill(t) {
   if (!t) return 'speaking';
-  if (String(t.title || '').trim().startsWith('발음')) return 'culture';
+  if (isPronunciationText(t)) return 'pronunciation';
+  if (isCultureText(t)) return 'culture';
   return t.skill || (t.kind === 'dialogue' ? 'speaking' : t.kind || 'speaking');
 }
 
@@ -137,6 +165,10 @@ function getAllGrammar() {
 
 function getAllSpeaking() {
   return [...(state.hub.customSpeaking || []), ...(BOOKS().speakingBank || [])];
+}
+
+function getAllWriting() {
+  return [...(state.hub.customWriting || []), ...(BOOKS().writingBank || [])];
 }
 
 function getUnitWorkbookSections(unitNum) {
@@ -414,6 +446,7 @@ function triggerPickAudio(trackKey) {
 function refreshAudioViews() {
   if (state.selectedUnitNum) renderSbLessonView();
   renderWbListening();
+  renderPronunciationTab();
 }
 
 async function handleAudioFilePicked(file) {
@@ -794,6 +827,8 @@ function renderAll() {
   renderQuizSetup();
   renderSpeakingTab();
   renderGrammarTab();
+  renderPronunciationTab();
+  renderWritingTab();
   renderReviewBank();
 }
 
@@ -866,7 +901,9 @@ function openLessonDetail(lesson) {
   $('btnSaveDetail').classList.add('hidden');
   $('viewDictation').classList.add('hidden');
   $('viewDetail').classList.remove('hidden');
-  $('detailSentences').className = '';
+  $('detailSentences').className = 'collapse-ar';
+  $('btnDetailHideAr').classList.remove('active');
+  $('btnDetailHideAr').textContent = '👁 إظهار الترجمة';
   renderLessonDetail();
   window.scrollTo({ top: 0 });
 }
@@ -897,6 +934,12 @@ function renderLessonDetail() {
       l.sentences[idx].wrong = !l.sentences[idx].wrong;
       $('btnSaveDetail').classList.remove('hidden');
       renderLessonDetail();
+    });
+  });
+  $('detailSentences').querySelectorAll('.sent-body').forEach((el) => {
+    el.addEventListener('click', () => {
+      const ar = el.querySelector('.sent-ar');
+      if (ar) ar.classList.toggle('ar-open');
     });
   });
   $('detailSentences').querySelectorAll('.sent-kr, .sent-ar').forEach((el) => el.addEventListener('click', () => el.classList.toggle('revealed')));
@@ -964,7 +1007,7 @@ function renderSbDirectory() {
     u.codes.forEach((code) => {
       const d = sb[code] || { vocab: [], texts: [] };
       (d.vocab || []).forEach((v) => allVocab.push(v));
-      (d.texts || []).forEach((t) => allTexts.push(t));
+      (d.texts || []).forEach((t) => { if (!isCultureText(t) && !isPronunciationText(t)) allTexts.push(t); });
     });
 
     if (q) {
@@ -996,7 +1039,7 @@ function renderSbDirectory() {
         </div>
         <div class="unit-card-meta">
           <span>🔤 ${vCnt} كلمة</span>
-          <span>• 📜 ${tCnt} نصوص (💬🎧📰✍️🇰🇷)</span>
+          <span>• 📜 ${tCnt} نصوص (💬🎧📰✍️)</span>
           <span>• 📐 ${gCnt} قواعد</span>
           <span>• 📘 ${wbCnt} تمرين</span>
         </div>
@@ -1084,18 +1127,23 @@ function renderSbLessonView() {
     return v.part === vf;
   });
 
+  $('sbVocabGrid').classList.toggle('collapse-ar', !state.vocabShowAllAr);
   $('sbVocabGrid').innerHTML = visibleVocab.length ? visibleVocab.map((v) => {
     const fl = vFlags[v.key] || '';
     const dot = fl === 'hard' ? '🔴' : fl === 'ok' ? '🟢' : '⚪';
+    const isArOpen = state.vocabShowAllAr || !!state.openAr['v::' + v.key];
     return `<div class="vocab-card ${fl ? 'flag-' + fl : ''}" data-vkey="${escapeHtml(v.key)}">
       <div class="vocab-top">
         <div class="vocab-kr">${escapeHtml(v.kr)}</div>
-        <span class="vocab-dot">${dot}</span>
+        <span class="vocab-dot" title="اضغط لتغيير الحالة (صعب/متقن)">${dot}</span>
       </div>
-      <div class="vocab-ar">${escapeHtml(v.ar)}</div>
+      <div class="vocab-ar ${isArOpen ? 'ar-open' : ''}">${escapeHtml(v.ar)}</div>
       <div class="vocab-foot">
         <span class="mini-tag ${v.isCustom ? 'custom' : ''}">${escapeHtml(v.tag)}</span>
-        ${v.isCustom ? `<button type="button" class="btn-del-mini btn-del-cvocab" data-cidx="${v.cIdx}">🗑</button>` : ''}
+        <div style="display:flex; gap:4px; align-items:center;">
+          ${!state.vocabShowAllAr ? `<span style="font-size:10.5px; color:var(--muted);">${isArOpen ? '🙈' : '👁 معنى'}</span>` : ''}
+          ${v.isCustom ? `<button type="button" class="btn-del-mini btn-del-cvocab" data-cidx="${v.cIdx}">🗑</button>` : ''}
+        </div>
       </div>
     </div>`;
   }).join('') : '<div class="panel-card" style="grid-column:1/-1; text-align:center; color:var(--muted);">مفيش كلمات في الفلتر ده — تقدر تضيف كلماتك بالزرار فوق!</div>';
@@ -1115,16 +1163,10 @@ function renderSbLessonView() {
     });
   });
 
-  $('sbVocabGrid').querySelectorAll('.vocab-card').forEach((card) => {
-    card.addEventListener('click', (e) => {
-      if (e.target.closest('.btn-del-cvocab')) return;
-      if (e.target.classList.contains('vocab-kr') && $('sbVocabGrid').classList.contains('hide-kr')) {
-        e.target.classList.toggle('revealed'); return;
-      }
-      if (e.target.classList.contains('vocab-ar') && $('sbVocabGrid').classList.contains('hide-ar')) {
-        e.target.classList.toggle('revealed'); return;
-      }
-      const key = card.dataset.vkey;
+  $('sbVocabGrid').querySelectorAll('.vocab-dot').forEach((dotEl) => {
+    dotEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const key = dotEl.closest('.vocab-card').dataset.vkey;
       if (!state.hub.vocabFlags) state.hub.vocabFlags = {};
       const cur = state.hub.vocabFlags[key] || '';
       state.hub.vocabFlags[key] = cur === '' ? 'hard' : cur === 'hard' ? 'ok' : '';
@@ -1134,12 +1176,23 @@ function renderSbLessonView() {
     });
   });
 
-  // 2) UNIFIED TEXTS ACROSS ALL 4 SKILLS (-1 + -2 + Custom User Texts + Legacy lessonTexts!)
+  $('sbVocabGrid').querySelectorAll('.vocab-card').forEach((card) => {
+    card.addEventListener('click', (e) => {
+      if (e.target.closest('.btn-del-cvocab') || e.target.closest('.vocab-dot')) return;
+      if (e.target.classList.contains('vocab-kr') && $('sbVocabGrid').classList.contains('hide-kr')) {
+        e.target.classList.toggle('revealed'); return;
+      }
+      const key = card.dataset.vkey;
+      state.openAr['v::' + key] = !state.openAr['v::' + key];
+      renderSbLessonView();
+    });
+  });
+
+  // 2) UNIFIED TEXTS ACROSS THE 4 CORE SKILLS (Culture removed! Pronunciation moved to its own 🔊 tab!)
   const lineFlags = state.hub.textLineFlags || {};
   const blockFlags = state.hub.textBlockFlags || {};
   const allTexts = [];
 
-  // Custom added texts (manual or camera OCR) shown cleanly at top when added
   const customTexts = (state.hub.customTexts && state.hub.customTexts[unitNum]) || [];
   customTexts.forEach((ct, cIdx) => {
     allTexts.push({
@@ -1151,10 +1204,10 @@ function renderSbLessonView() {
     });
   });
 
-  // Built-in Student's Book texts from BOTH -1 and -2
   u.codes.forEach((code) => {
     const sbData = sb[code] || { texts: [] };
     (sbData.texts || []).forEach((t, origIdx) => {
+      if (isCultureText(t) || isPronunciationText(t)) return;
       allTexts.push({
         t,
         scKey: `${code}::${origIdx}`,
@@ -1162,7 +1215,6 @@ function renderSbLessonView() {
         isCustom: false,
       });
     });
-    // Legacy user lines if any were saved before v6
     const legacyLines = (state.hub.lessonTexts && state.hub.lessonTexts[code] && state.hub.lessonTexts[code].lines) || [];
     if (legacyLines.length) {
       allTexts.push({
@@ -1181,14 +1233,19 @@ function renderSbLessonView() {
     return getTextSkill(t) === skf;
   });
 
+  const sbListenQMap = BOOKS().sbListeningQuestions || {};
+
   $('sbTextsBox').innerHTML = visibleTexts.length ? visibleTexts.map(({ t, scKey, lessonTag, isCustom, cIdx }) => {
     const sk = getTextSkill(t);
-    const kLabel = sk === 'listening' ? '🎧 استماع' : sk === 'reading' ? '📰 قراءة' : sk === 'writing' ? '✍️ كتابة' : sk === 'culture' ? '🇰🇷 ثقافة ونطق' : sk === 'custom' ? '⭐ إضافتك' : '💬 محادثة';
+    const kLabel = sk === 'listening' ? '🎧 استماع' : sk === 'reading' ? '📰 قراءة' : sk === 'writing' ? '✍️ كتابة' : sk === 'custom' ? '⭐ إضافتك' : '💬 محادثة';
     const hasScenarios = Array.isArray(t.scenarios) && t.scenarios.length > 0;
     const activeScIdx = hasScenarios && state.activeScenarios[scKey] !== undefined ? state.activeScenarios[scKey] : -1;
     const activeScObj = activeScIdx >= 0 ? t.scenarios[activeScIdx] : null;
     const isBlockHard = blockFlags[scKey] === 'hard';
     const isLineMode = !!state.lineByLineBlocks[scKey];
+    const isArOpen = state.sbShowAllAr || !!state.openAr[scKey];
+    const isListen = sk === 'listening';
+    const isScriptOpen = !isListen || !!state.openScripts['sb::' + scKey];
     const lines = t.lines || [];
     const isDialogue = lines.some((ln) => ln.speaker) || sk === 'speaking';
 
@@ -1200,32 +1257,83 @@ function renderSbLessonView() {
         </div>
       </div>` : '';
 
+    // Student's Book Listening Comprehension Questions (shown right under Audio & Book Image!)
+    const lQs = isListen ? (sbListenQMap[scKey] || []) : [];
+    let listenQsHtml = '';
+    if (lQs.length) {
+      listenQsHtml = `<div class="sb-listen-qs">
+        <div class="sb-listen-qs-head">
+          <span>📝 أسئلة الاستماع من الكتاب (${lQs.length} أسئلة — اسمع وحل الأول!)</span>
+        </div>
+        ${lQs.map((q) => {
+          const picked = state.sbListenPicked[q.id];
+          const hasOpts = q.options && q.options.length > 0 && q.answerIndex >= 0;
+          const showAns = picked !== undefined || !!state.openAr['sblq::' + q.id];
+          const optsHtml = hasOpts ? `<div class="rev-mcq-opts" data-sblqid="${escapeHtml(q.id)}">
+            ${q.options.map((opt, oi) => {
+              let cls = '';
+              if (showAns) {
+                if (oi === q.answerIndex) cls = 'correct';
+                else if (picked === oi) cls = 'wrong';
+              }
+              return `<button type="button" class="rev-mcq-opt sblq-opt ${cls}" data-sblqid="${escapeHtml(q.id)}" data-oi="${oi}">${escapeHtml(opt)}</button>`;
+            }).join('')}
+          </div>` : '';
+          return `<div class="wb-ex-card" style="margin-bottom:7px; padding:10px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:5px;">
+              ${renderSourceBadge(q.sourceBadge || `📕 SB ${lessonTag} • 듣기`)}
+              ${q.promptAr ? `<span style="font-size:11px; color:var(--muted); font-weight:700;">${escapeHtml(q.promptAr)}</span>` : ''}
+            </div>
+            <div class="wb-qkr" style="margin-bottom:6px;">${escapeHtml(q.num ? (q.num + ') ') : '')}${escapeHtml(q.qKr || '')}</div>
+            ${optsHtml}
+            <button type="button" class="btn btn-sm btn-sblq-ans" data-sblqid="${escapeHtml(q.id)}">${showAns ? '🙈 إخفاء الإجابة' : '👁 إظهار الإجابة النموذجية'}</button>
+            <div class="wb-ans-box ${showAns ? '' : 'hidden'}">
+              <div class="wb-ans-kr">✅ ${escapeHtml(q.answer || '')}</div>
+              ${q.explainAr ? `<div class="wb-ans-ar">${formatBidiAr(q.explainAr)}</div>` : ''}
+            </div>
+          </div>`;
+        }).join('')}
+      </div>`;
+    }
+
+    let scriptToggleHtml = '';
+    if (isListen) {
+      scriptToggleHtml = `<div style="margin:7px 0; display:flex; gap:6px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-sm btn-sb-script" data-skey="${escapeHtml(scKey)}">
+          ${isScriptOpen ? '🙈 إخفاء سكريبت الاستماع' : '👁 إظهار سكريبت الاستماع (듣기 지문)'}
+        </button>
+        ${isScriptOpen ? `<button type="button" class="btn btn-sm btn-blk-ar" data-arkey="${escapeHtml(scKey)}">${isArOpen ? '🙈 إخفاء الترجمة' : '👁 إظهار الترجمة'}</button>` : ''}
+      </div>`;
+    }
+
     let bodyHtml = '';
-    if (!isLineMode) {
-      if (isDialogue) {
-        const krLines = lines.map((ln) => `<div class="dlg-line">${ln.speaker ? `<span class="sent-speaker">${escapeHtml(ln.speaker)}</span>` : ''}${renderSlottedText(ln.kr, activeScObj, 'kr')}</div>`).join('');
-        const arLines = lines.map((ln) => `<div class="dlg-line">${ln.speaker ? `<span class="sent-speaker">${escapeHtml(ln.speaker)}</span>` : ''}${renderSlottedText(ln.ar, activeScObj, 'ar')}</div>`).join('');
-        bodyHtml = `<div class="full-kr-box">${krLines}</div><div class="full-ar-box">${arLines}</div>`;
+    if (isScriptOpen) {
+      if (!isLineMode) {
+        if (isDialogue) {
+          const krLines = lines.map((ln) => `<div class="dlg-line">${ln.speaker ? `<span class="sent-speaker">${escapeHtml(ln.speaker)}</span>` : ''}${renderSlottedText(ln.kr, activeScObj, 'kr')}</div>`).join('');
+          const arLines = lines.map((ln) => `<div class="dlg-line">${ln.speaker ? `<span class="sent-speaker">${escapeHtml(ln.speaker)}</span>` : ''}${renderSlottedText(ln.ar, activeScObj, 'ar')}</div>`).join('');
+          bodyHtml = `<div class="full-kr-box">${krLines}</div>${isArOpen ? `<div class="full-ar-box">${arLines}</div>` : ''}`;
+        } else {
+          const krParagraph = lines.map((ln) => renderSlottedText(ln.kr, activeScObj, 'kr')).join(' ');
+          const arParagraph = lines.map((ln) => renderSlottedText(ln.ar, activeScObj, 'ar')).join(' ');
+          bodyHtml = `<div class="full-kr-box">${krParagraph}</div>${isArOpen ? `<div class="full-ar-box">${arParagraph}</div>` : ''}`;
+        }
       } else {
-        const krParagraph = lines.map((ln) => renderSlottedText(ln.kr, activeScObj, 'kr')).join(' ');
-        const arParagraph = lines.map((ln) => renderSlottedText(ln.ar, activeScObj, 'ar')).join(' ');
-        bodyHtml = `<div class="full-kr-box">${krParagraph}</div><div class="full-ar-box">${arParagraph}</div>`;
+        bodyHtml = lines.map((ln, lIdx) => {
+          const fKey = `${scKey}::${lIdx}`;
+          const fl = lineFlags[fKey] || 'normal';
+          const icon = fl === 'hard' ? '🔴' : fl === 'review' ? '🟡' : fl === 'ok' ? '🟢' : String(lIdx + 1);
+          const krHtml = renderSlottedText(ln.kr, activeScObj, 'kr');
+          const arHtml = renderSlottedText(ln.ar, activeScObj, 'ar');
+          return `<div class="sentence-item flag-${fl}" data-fkey="${fKey}">
+            <div class="sent-num">${icon}</div>
+            <div class="sent-body">
+              <div class="sent-kr">${ln.speaker ? `<span class="sent-speaker">${escapeHtml(ln.speaker)}</span>` : ''}${krHtml}</div>
+              ${isArOpen ? `<div class="sent-ar">${arHtml}</div>` : ''}
+            </div>
+          </div>`;
+        }).join('');
       }
-    } else {
-      bodyHtml = lines.map((ln, lIdx) => {
-        const fKey = `${scKey}::${lIdx}`;
-        const fl = lineFlags[fKey] || 'normal';
-        const icon = fl === 'hard' ? '🔴' : fl === 'review' ? '🟡' : fl === 'ok' ? '🟢' : String(lIdx + 1);
-        const krHtml = renderSlottedText(ln.kr, activeScObj, 'kr');
-        const arHtml = renderSlottedText(ln.ar, activeScObj, 'ar');
-        return `<div class="sentence-item flag-${fl}" data-fkey="${fKey}">
-          <div class="sent-num">${icon}</div>
-          <div class="sent-body">
-            <div class="sent-kr">${ln.speaker ? `<span class="sent-speaker">${escapeHtml(ln.speaker)}</span>` : ''}${krHtml}</div>
-            <div class="sent-ar">${arHtml}</div>
-          </div>
-        </div>`;
-      }).join('');
     }
 
     let scenariosHtml = '';
@@ -1263,23 +1371,60 @@ function renderSbLessonView() {
         <div class="text-block-title kr-ltr"><span class="mini-tag ${isCustom ? 'custom' : ''}" style="margin-right:5px;">${escapeHtml(lessonTag)}</span>${escapeHtml(t.title)}</div>
         <div class="text-block-acts">
           <span class="kind-pill ${sk}">${kLabel}</span>
-          ${!hasAudio ? `<button type="button" class="mini-act audio-add-btn btn-audio-pick" data-akey="${escapeHtml(scKey)}">🎧 ${sk === 'listening' ? 'أضف MP3' : 'صوت'}</button>` : ''}
+          ${!hasAudio ? `<button type="button" class="mini-act audio-add-btn btn-audio-pick" data-akey="${escapeHtml(scKey)}">🎧 ${isListen ? 'أضف MP3' : 'صوت'}</button>` : ''}
+          ${!isListen ? `<button type="button" class="mini-act btn-blk-ar" data-arkey="${escapeHtml(scKey)}">${isArOpen ? '🙈 ترجمة' : '👁 ترجمة'}</button>` : ''}
           <button type="button" class="mini-act btn-blk-flag" data-bkey="${scKey}">${isBlockHard ? '🔴 صعب' : '⚪ صعب'}</button>
-          <button type="button" class="mini-act btn-blk-mode" data-bkey="${scKey}">${isLineMode ? '📄 نص كامل' : '🔀 سطر بسطر'}</button>
+          ${isScriptOpen ? `<button type="button" class="mini-act btn-blk-mode" data-bkey="${scKey}">${isLineMode ? '📄 نص كامل' : '🔀 سطر بسطر'}</button>` : ''}
           ${isCustom ? `<button type="button" class="btn-del-mini btn-del-ctext" data-cidx="${cIdx}">🗑</button>` : ''}
         </div>
       </div>
       ${audioBoxHtml}
       ${imgHtml}
+      ${listenQsHtml}
+      ${scriptToggleHtml}
       ${bodyHtml}
       ${scenariosHtml}
     </div>`;
   }).join('') : '<div class="panel-card" style="text-align:center; color:var(--muted);">مفيش نصوص في الفلتر ده — تقدر تضيف نصوصك بالكاميرا أو يدوي فوق!</div>';
 
+  // If user selected 'writing' or 'all', also attach the rich 2-Model Editable Writing Card for this Unit!
+  const unitWr = (skf === 'all' || skf === 'writing') ? getAllWriting().find((x) => x.id === `wr_u${unitNum}`) : null;
+  if (unitWr) {
+    $('sbTextsBox').innerHTML += `<div class="unit-header">✍️ نموذجَي الكتابة للوحدة (${unitNum}단원 — برجرافين بلغة بسيطة وقواعد 2B)</div>` + renderWritingCardsHtml([unitWr], state.sbShowAllAr);
+    bindWritingCardEvents($('sbTextsBox'), [unitWr], () => renderSbLessonView());
+  }
+
   $('sbTextsBox').querySelectorAll('.book-img-thumb').forEach((el) => el.addEventListener('click', () => openLightbox('./' + el.dataset.zoom)));
   $('sbTextsBox').querySelectorAll('[data-sckey]').forEach((el) => {
     el.addEventListener('click', () => {
       state.activeScenarios[el.dataset.sckey] = Number(el.dataset.scidx);
+      renderSbLessonView();
+    });
+  });
+  $('sbTextsBox').querySelectorAll('.btn-blk-ar').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const k = btn.dataset.arkey;
+      state.openAr[k] = !(state.sbShowAllAr || state.openAr[k]);
+      renderSbLessonView();
+    });
+  });
+  $('sbTextsBox').querySelectorAll('.btn-sb-script').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const k = 'sb::' + btn.dataset.skey;
+      state.openScripts[k] = !state.openScripts[k];
+      renderSbLessonView();
+    });
+  });
+  $('sbTextsBox').querySelectorAll('.sblq-opt').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.sbListenPicked[btn.dataset.sblqid] = Number(btn.dataset.oi);
+      renderSbLessonView();
+    });
+  });
+  $('sbTextsBox').querySelectorAll('.btn-sblq-ans').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const k = 'sblq::' + btn.dataset.sblqid;
+      state.openAr[k] = !state.openAr[k];
       renderSbLessonView();
     });
   });
@@ -1575,17 +1720,19 @@ function renderWbListening() {
       let scriptHtml = '';
       if (scriptObj) {
         const lines = scriptObj.lines || [];
+        const isScrArOpen = state.wbRevShowAllAr || !!state.openAr['revscr::' + q.id];
         scriptHtml = `
           <div style="margin-top:8px; display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
             <button type="button" class="btn btn-sm btn-toggle-script" data-sid="${escapeHtml(q.id)}">
-              ${isScriptOpen ? '🙈 إخفاء السكريبت والترجمة' : '👁 إظهار السكريبت والترجمة (듣기 지문)'}
+              ${isScriptOpen ? '🙈 إخفاء السكريبت' : '👁 إظهار السكريبت (듣기 지문)'}
             </button>
+            ${isScriptOpen ? `<button type="button" class="btn btn-sm btn-rev-ar" data-arkey="revscr::${escapeHtml(q.id)}">${isScrArOpen ? '🙈 إخفاء الترجمة' : '👁 إظهار الترجمة'}</button>` : ''}
             ${!hasAudioForKey(wKey) ? `<button type="button" class="mini-act audio-add-btn btn-audio-pick" data-akey="${escapeHtml(wKey)}">🎧 أضف مقطع MP3</button>` : ''}
           </div>
           ${isScriptOpen ? `<div class="script-spoiler-box">
             <div style="font-size:11.5px; font-weight:800; color:var(--blue); margin-bottom:6px;">📜 ${escapeHtml(scriptObj.title)}</div>
             <div class="full-kr-box">${lines.map((ln) => `<div class="dlg-line">${ln.speaker ? `<span class="sent-speaker">${escapeHtml(ln.speaker)}</span>` : ''}${escapeHtml(ln.kr)}</div>`).join('')}</div>
-            <div class="full-ar-box">${lines.map((ln) => `<div class="dlg-line">${ln.speaker ? `<span class="sent-speaker">${escapeHtml(ln.speaker)}</span>` : ''}${escapeHtml(ln.ar)}</div>`).join('')}</div>
+            ${isScrArOpen ? `<div class="full-ar-box">${lines.map((ln) => `<div class="dlg-line">${ln.speaker ? `<span class="sent-speaker">${escapeHtml(ln.speaker)}</span>` : ''}${escapeHtml(ln.ar)}</div>`).join('')}</div>` : ''}
           </div>` : ''}`;
       }
 
@@ -1666,10 +1813,14 @@ function renderWbListening() {
             <div class="book-img-cap">🔍 صفحة القراءة الأصلية (${escapeHtml(q.bookPage || '')})</div>
           </div>
         </div>` : ''}
-        ${showPass ? `<div class="wb-passage-box">
-          <div class="full-kr-box" style="white-space:pre-line;">${escapeHtml(q.passageKr)}</div>
-          ${q.passageAr ? `<div class="full-ar-box" style="white-space:pre-line;">${escapeHtml(q.passageAr)}</div>` : ''}
-        </div>` : ''}
+        ${showPass ? (() => {
+          const pArKey = 'revpass::' + q.id;
+          const isPArOpen = state.wbRevShowAllAr || !!state.openAr[pArKey];
+          return `<div class="wb-passage-box">
+            <div class="full-kr-box" style="white-space:pre-line;">${escapeHtml(q.passageKr)}</div>
+            ${q.passageAr ? `<button type="button" class="btn btn-sm btn-rev-ar" data-arkey="${escapeHtml(pArKey)}" style="margin-top:4px;">${isPArOpen ? '🙈 إخفاء الترجمة' : '👁 ترجمة النص بالمصري'}</button>${isPArOpen ? `<div class="full-ar-box" style="white-space:pre-line; margin-top:6px;">${escapeHtml(q.passageAr)}</div>` : ''}` : ''}
+          </div>`;
+        })() : ''}
         ${q.promptAr ? `<div class="wb-prompt">${escapeHtml(q.promptAr)}</div>` : ''}
         <div class="wb-qkr">${q.num}. ${escapeHtml(q.qKr || '')}</div>
         ${renderRevMcq(q)}
@@ -1682,24 +1833,44 @@ function renderWbListening() {
     }).join('');
   } else if (skill === 'writing') {
     const w = revData.writing || {};
-    html = `<div class="panel-card">
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px;">
-        <h2 style="margin:0;">✍️ موضوع الكتابة (쓰기) — ${revLabel}</h2>
-        ${w.bookPage ? renderSourceBadge(`✍️ ${revLabel.split(' ')[0]} ${w.bookPage}`, 'rev') : ''}
-      </div>
-      ${w.pageImg ? `<div class="book-img-strip"><div class="book-img-thumb" data-zoom="${escapeHtml(w.pageImg)}"><img src="./${escapeHtml(w.pageImg)}" loading="lazy" alt="صفحة الكتابة" /><div class="book-img-cap">🔍 صفحة الكتابة الأصلية</div></div></div>` : ''}
-      <div class="wb-qkr">${escapeHtml(w.promptKr || '')}</div>
-      <div class="wb-prompt">${escapeHtml(w.promptAr || '')}</div>
-      <button type="button" class="btn btn-primary btn-sm btn-wb-toggle">${state.wbRevRevealAns ? '🙈 إخفاء النموذج' : '👁 إظهار موضوع نموذجي بقواعد 2B'}</button>
-      <div class="wb-ans-box ${state.wbRevRevealAns ? '' : 'hidden'}" style="margin-top:9px;">
-        <div class="full-kr-box" style="white-space:pre-line;">${escapeHtml(w.modelKr || '')}</div>
-        <div class="full-ar-box" style="white-space:pre-line;">${escapeHtml(w.modelAr || '')}</div>
-      </div>
-    </div>`;
+    const wrItem = getAllWriting().find((x) => x.id === `wr_${rev}`);
+    if (wrItem) {
+      html = renderWritingCardsHtml([wrItem], state.wbRevShowAllAr);
+    } else {
+      const wArKey = 'revwrite::' + rev;
+      const isWArOpen = state.wbRevShowAllAr || !!state.openAr[wArKey];
+      html = `<div class="panel-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px;">
+          <h2 style="margin:0;">✍️ موضوع الكتابة (쓰기) — ${revLabel}</h2>
+          ${w.bookPage ? renderSourceBadge(`✍️ ${revLabel.split(' ')[0]} ${w.bookPage}`, 'rev') : ''}
+        </div>
+        ${w.pageImg ? `<div class="book-img-strip"><div class="book-img-thumb" data-zoom="${escapeHtml(w.pageImg)}"><img src="./${escapeHtml(w.pageImg)}" loading="lazy" alt="صفحة الكتابة" /><div class="book-img-cap">🔍 صفحة الكتابة الأصلية</div></div></div>` : ''}
+        <div class="wb-qkr">${escapeHtml(w.promptKr || '')}</div>
+        <div class="wb-prompt">${escapeHtml(w.promptAr || '')}</div>
+        <button type="button" class="btn btn-primary btn-sm btn-wb-toggle">${state.wbRevRevealAns ? '🙈 إخفاء النموذج' : '👁 إظهار موضوع نموذجي بقواعد 2B'}</button>
+        <div class="wb-ans-box ${state.wbRevRevealAns ? '' : 'hidden'}" style="margin-top:9px;">
+          <div class="full-kr-box" style="white-space:pre-line;">${escapeHtml(w.modelKr || '')}</div>
+          <button type="button" class="btn btn-sm btn-rev-ar" data-arkey="${wArKey}" style="margin-top:4px;">${isWArOpen ? '🙈 إخفاء الترجمة' : '👁 ترجمة الموضوع بالمصري'}</button>
+          ${isWArOpen ? `<div class="full-ar-box" style="white-space:pre-line; margin-top:6px;">${escapeHtml(w.modelAr || '')}</div>` : ''}
+        </div>
+      </div>`;
+    }
   } else if (skill === 'speaking') {
     const sp = revData.speaking || {};
     const imgs = sp.pageImgs || [];
-    html = `<div class="panel-card">
+    const qaItems = (sp.qaItems || []).map((qa, idx) => ({
+      id: qa.id || `wb_${rev}_sp_${idx + 1}`,
+      source: qa.source || `📘 Workbook ${revLabel.split(' ')[0]} (말하기)`,
+      grammar: qa.grammar || '',
+      qKr: qa.qKr || '',
+      qAr: qa.qAr || '',
+      easyKr: qa.easyKr || qa.modelKr || '',
+      easyAr: qa.easyAr || '',
+      advKr: qa.advKr || '',
+      advAr: qa.advAr || '',
+      isCustom: false,
+    }));
+    html = `<div class="panel-card" style="margin-bottom:10px;">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px;">
         <h2 style="margin:0;">🗣️ نشاط المحادثة والقصة المصورة (말하기)</h2>
         ${sp.bookPages ? renderSourceBadge(`🗣️ ${sp.bookPages}`, 'rev') : ''}
@@ -1710,18 +1881,7 @@ function renderWbListening() {
           <div class="book-img-cap">🔍 صفحة المحادثة ${i + 1} (اضغط للتكبير)</div>
         </div>`).join('')}</div>` : ''}
       ${sp.storyPromptAr ? `<div class="edit-hint">📖 ${escapeHtml(sp.storyPromptAr)}</div>` : ''}
-      ${(sp.qaItems && sp.qaItems.length) ? sp.qaItems.map((qa, idx) => `
-        <div class="wb-ex-card" style="margin-bottom:8px;">
-          <div class="wb-ex-top">${renderSourceBadge(qa.grammar || ('سؤال #' + (idx + 1)), 'rev')}</div>
-          <div class="wb-qkr">${escapeHtml(qa.qKr || '')}</div>
-          ${qa.qAr ? `<div class="wb-prompt">${escapeHtml(qa.qAr)}</div>` : ''}
-          <button type="button" class="btn btn-sm btn-wb-toggle">${state.wbRevRevealAns ? '🙈 إخفاء الإجابة' : '👁 إظهار الإجابة النموذجية (모범 답안)'}</button>
-          <div class="wb-ans-box ${state.wbRevRevealAns ? '' : 'hidden'}">
-            <div class="wb-ans-kr">✅ ${escapeHtml(qa.answerKr || qa.answer || '')}</div>
-            ${qa.answerAr ? `<div class="wb-ans-ar">${escapeHtml(qa.answerAr)}</div>` : ''}
-          </div>
-        </div>`).join('') : ''}
-    </div>`;
+    </div>` + renderSpeakingCardsHtml(qaItems, state.wbRevShowAllAr);
   } else if (skill === 'pronunciation') {
     const pr = revData.pronunciation || {};
     html = `<div class="panel-card" style="margin-bottom:10px;">
@@ -1731,11 +1891,16 @@ function renderWbListening() {
       </div>
       ${pr.pageImg ? `<div class="book-img-strip"><div class="book-img-thumb" data-zoom="${escapeHtml(pr.pageImg)}"><img src="./${escapeHtml(pr.pageImg)}" loading="lazy" alt="صفحة النطق" /><div class="book-img-cap">🔍 صفحة النطق الأصلية</div></div></div>` : ''}
     </div>`;
-    html += (pr.rules || []).map((r) => `
-      <div class="text-block">
+    html += (pr.rules || []).map((r, rIdx) => {
+      const pArKey = `revpron::${rev}::${rIdx}`;
+      const isPArOpen = state.wbRevShowAllAr || !!state.openAr[pArKey];
+      return `<div class="text-block">
         <div class="text-block-head">
           <div class="text-block-title kr-ltr">${escapeHtml(r.unit || '')}</div>
-          <span class="kind-pill culture">🔊 발음</span>
+          <div class="text-block-acts">
+            <span class="kind-pill culture">🔊 발음</span>
+            <button type="button" class="mini-act btn-rev-ar" data-arkey="${pArKey}">${isPArOpen ? '🙈 ترجمة' : '👁 ترجمة'}</button>
+          </div>
         </div>
         ${r.audioKey ? renderAudioBoxHtml(r.audioKey) : ''}
         <div class="g-explain">${formatBidiAr(r.ruleAr || '')}</div>
@@ -1743,9 +1908,10 @@ function renderWbListening() {
         <div class="g-examples">${(r.examples || []).map((ex) => `
           <div class="g-ex">
             <div class="g-ex-kr">${escapeHtml(ex.kr)} ${ex.pron ? `<span class="mini-tag" style="margin-left:6px;">${escapeHtml(ex.pron)}</span>` : ''}</div>
-            ${ex.ar ? `<div class="g-ex-ar">${escapeHtml(ex.ar)}</div>` : ''}
+            ${(isPArOpen && ex.ar) ? `<div class="g-ex-ar">${escapeHtml(ex.ar)}</div>` : ''}
           </div>`).join('')}</div>
-      </div>`).join('');
+      </div>`;
+    }).join('');
   }
 
   $('wbListeningBox').innerHTML = html || '<div class="panel-card">لا يوجد محتوى.</div>';
@@ -1753,6 +1919,27 @@ function renderWbListening() {
   // Bind all interactive events in Review View
   bindWbExerciseEvents($('wbListeningBox'));
   bindAudioEvents($('wbListeningBox'));
+  if (skill === 'writing') {
+    const wrItem = getAllWriting().find((x) => x.id === `wr_${rev}`);
+    if (wrItem) bindWritingCardEvents($('wbListeningBox'), [wrItem], () => renderWbListening());
+  }
+  if (skill === 'speaking') {
+    const qaList = ((revData.speaking && revData.speaking.qaItems) || []).map((qa, idx) => ({
+      id: qa.id || `wb_${rev}_sp_${idx + 1}`,
+      easyKr: qa.easyKr || qa.modelKr || '',
+      easyAr: qa.easyAr || '',
+      advKr: qa.advKr || '',
+      advAr: qa.advAr || '',
+    }));
+    bindSpeakingCardEvents($('wbListeningBox'), qaList, () => renderWbListening());
+  }
+  $('wbListeningBox').querySelectorAll('.btn-rev-ar').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const k = btn.dataset.arkey;
+      state.openAr[k] = !(state.wbRevShowAllAr || state.openAr[k]);
+      renderWbListening();
+    });
+  });
   $('wbListeningBox').querySelectorAll('.btn-toggle-script').forEach((btn) => {
     btn.addEventListener('click', () => {
       const sid = btn.dataset.sid;
@@ -1982,7 +2169,180 @@ function finishQuiz() {
   renderQuizSetup();
 }
 
-// ==================== TAB 4: SPEAKING BANK (212 QUESTIONS WITH DUAL EDITABLE ANSWERS!) ====================
+// ==================== TAB 4: SPEAKING BANK (REUSABLE DUAL-ANSWER EDITABLE CARDS!) ====================
+
+function renderSpeakingCardsHtml(list, showAllAr = false) {
+  const flags = state.hub.speakingFlags || {};
+  const overrides = state.hub.speakingOverrides || {};
+  if (!list || !list.length) {
+    return '<div class="panel-card" style="text-align:center; color:var(--muted);">مفيش أسئلة محادثة في الفلتر ده.</div>';
+  }
+  return list.map((sp) => {
+    const ov = overrides[sp.id] || {};
+    const isHard = flags[sp.id] === 'hard';
+    const easyKr = ov.easyKr !== undefined ? ov.easyKr : sp.easyKr;
+    const easyAr = ov.easyAr !== undefined ? ov.easyAr : sp.easyAr;
+    const advKr = ov.advKr !== undefined ? ov.advKr : sp.advKr;
+    const advAr = ov.advAr !== undefined ? ov.advAr : sp.advAr;
+    const customList = ov.customAnswers || [];
+    const isArOpen = showAllAr || !!state.openAr['sp::' + sp.id];
+
+    return `<div class="sp-card ${isHard ? 'flag-hard' : ''}" data-spid="${escapeHtml(sp.id)}">
+      <div class="sp-top">
+        <div class="sp-badges">
+          <span class="sp-src">${escapeHtml(sp.source || sp.lessonId || '')}</span>
+          ${sp.grammar ? `<span class="sp-gram">${escapeHtml(sp.grammar)}</span>` : ''}
+        </div>
+        <div style="display:flex; gap:5px; align-items:center;">
+          <button type="button" class="mini-act btn-sp-ar">${isArOpen ? '🙈 ترجمة' : '👁 ترجمة'}</button>
+          <button type="button" class="btn btn-sm ${isHard ? 'btn-danger' : ''} btn-sp-flag">${isHard ? '🔴 للمراجعة' : '⚪ علّم'}</button>
+          ${sp.isCustom ? `<button type="button" class="btn-del-mini btn-sp-del-q">🗑</button>` : ''}
+        </div>
+      </div>
+      <div class="sp-qkr">${escapeHtml(sp.qKr)}</div>
+      ${(isArOpen && sp.qAr) ? `<div class="sp-qar">${escapeHtml(sp.qAr)}</div>` : ''}
+
+      ${!ov.hideEasy && easyKr ? `<div class="sp-ans easy" style="margin-top:8px;">
+        <div class="sp-ans-head">
+          <span class="sp-ans-lbl">🟢 إجابة 1 (سهلة ومباشرة)</span>
+          <div class="sp-ans-acts">
+            <button type="button" class="mini-act btn-sp-edit" data-which="easy">✏️ تعديل</button>
+            <button type="button" class="mini-act btn-sp-hide" data-which="easy">🗑 شيل</button>
+          </div>
+        </div>
+        <div class="sp-ans-kr">${escapeHtml(easyKr)}</div>
+        ${(isArOpen && easyAr) ? `<div class="sp-ans-ar">${escapeHtml(easyAr)}</div>` : ''}
+      </div>` : (ov.hideEasy ? `<button type="button" class="btn btn-sm btn-sp-restore" data-which="easy" style="margin:6px 0;">↩️ استرجاع الإجابة السهلة</button>` : '')}
+
+      ${!ov.hideAdv && advKr ? `<div class="sp-ans adv">
+        <div class="sp-ans-head">
+          <span class="sp-ans-lbl">🔵 إجابة 2 (متقدمة بقواعد 2B)</span>
+          <div class="sp-ans-acts">
+            <button type="button" class="mini-act btn-sp-edit" data-which="adv">✏️ تعديل</button>
+            <button type="button" class="mini-act btn-sp-hide" data-which="adv">🗑 شيل</button>
+          </div>
+        </div>
+        <div class="sp-ans-kr">${escapeHtml(advKr)}</div>
+        ${(isArOpen && advAr) ? `<div class="sp-ans-ar">${escapeHtml(advAr)}</div>` : ''}
+      </div>` : (ov.hideAdv ? `<button type="button" class="btn btn-sm btn-sp-restore" data-which="adv" style="margin-bottom:6px;">↩️ استرجاع الإجابة المتقدمة</button>` : '')}
+
+      ${customList.map((ca, cIdx) => `<div class="sp-ans custom">
+        <div class="sp-ans-head">
+          <span class="sp-ans-lbl">⭐ إجابتك الخاصة #${cIdx + 1}</span>
+          <div class="sp-ans-acts">
+            <button type="button" class="mini-act btn-sp-del-custom" data-cidx="${cIdx}">🗑 حذف</button>
+          </div>
+        </div>
+        <div class="sp-ans-kr">${escapeHtml(ca.kr)}</div>
+        ${(isArOpen && ca.ar) ? `<div class="sp-ans-ar">${escapeHtml(ca.ar)}</div>` : ''}
+      </div>`).join('')}
+
+      <button type="button" class="btn btn-sm btn-sp-add-custom" style="margin-top:4px;">➕ أضف إجابتك الخاصة</button>
+    </div>`;
+  }).join('');
+}
+
+function bindSpeakingCardEvents(container, bankList, onRefresh) {
+  container.querySelectorAll('.sp-card').forEach((card) => {
+    const spid = card.dataset.spid;
+    const orig = bankList.find((x) => x.id === spid) || { easyKr: '', easyAr: '', advKr: '', advAr: '' };
+    const getOv = () => {
+      if (!state.hub.speakingOverrides) state.hub.speakingOverrides = {};
+      if (!state.hub.speakingOverrides[spid]) state.hub.speakingOverrides[spid] = {};
+      return state.hub.speakingOverrides[spid];
+    };
+
+    const arBtn = card.querySelector('.btn-sp-ar');
+    if (arBtn) {
+      arBtn.addEventListener('click', () => {
+        state.openAr['sp::' + spid] = !state.openAr['sp::' + spid];
+        onRefresh();
+      });
+    }
+
+    const delQBtn = card.querySelector('.btn-sp-del-q');
+    if (delQBtn) {
+      delQBtn.addEventListener('click', () => {
+        if (!confirm('حذف سؤال المحادثة المضاف ده؟')) return;
+        state.hub.customSpeaking = (state.hub.customSpeaking || []).filter((x) => x.id !== spid);
+        saveHubCloud(true);
+        onRefresh();
+        renderReviewBank();
+        showToast('🗑 تم حذف السؤال');
+      });
+    }
+
+    card.querySelector('.btn-sp-flag').addEventListener('click', () => {
+      if (!state.hub.speakingFlags) state.hub.speakingFlags = {};
+      state.hub.speakingFlags[spid] = state.hub.speakingFlags[spid] === 'hard' ? '' : 'hard';
+      saveHubCloud();
+      onRefresh();
+      renderReviewBank();
+    });
+
+    card.querySelectorAll('.btn-sp-edit').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const w = btn.dataset.which;
+        const ov = getOv();
+        const curKr = w === 'easy' ? (ov.easyKr ?? orig.easyKr) : (ov.advKr ?? orig.advKr);
+        const curAr = w === 'easy' ? (ov.easyAr ?? orig.easyAr) : (ov.advAr ?? orig.advAr);
+        const newKr = prompt('عدّل الإجابة بالكوري:', curKr || '');
+        if (newKr === null) return;
+        const newAr = prompt('عدّل الترجمة بالمصري:', curAr || '');
+        if (newAr === null) return;
+        if (w === 'easy') { ov.easyKr = newKr.trim(); ov.easyAr = newAr.trim(); }
+        else { ov.advKr = newKr.trim(); ov.advAr = newAr.trim(); }
+        saveHubCloud(true);
+        onRefresh();
+        showToast('✅ تم تعديل الإجابة وحفظها');
+      });
+    });
+
+    card.querySelectorAll('.btn-sp-hide').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const w = btn.dataset.which;
+        const ov = getOv();
+        if (w === 'easy') ov.hideEasy = true; else ov.hideAdv = true;
+        saveHubCloud(true);
+        onRefresh();
+        showToast('🗑 تم إخفاء الإجابة (تقدر ترجعها في أي وقت)');
+      });
+    });
+
+    card.querySelectorAll('.btn-sp-restore').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const w = btn.dataset.which;
+        const ov = getOv();
+        if (w === 'easy') ov.hideEasy = false; else ov.hideAdv = false;
+        saveHubCloud(true);
+        onRefresh();
+      });
+    });
+
+    card.querySelector('.btn-sp-add-custom').addEventListener('click', () => {
+      const kr = prompt('اكتب إجابتك الخاصة بالكوري:');
+      if (!kr || !kr.trim()) return;
+      const ar = prompt('اكتب معناها بالمصري (اختياري):') || '';
+      const ov = getOv();
+      if (!ov.customAnswers) ov.customAnswers = [];
+      ov.customAnswers.push({ kr: kr.trim(), ar: ar.trim() });
+      saveHubCloud(true);
+      onRefresh();
+      showToast('⭐ تمت إضافة إجابتك وحفظها على Google Drive');
+    });
+
+    card.querySelectorAll('.btn-sp-del-custom').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const ov = getOv();
+        if (ov.customAnswers) ov.customAnswers.splice(Number(btn.dataset.cidx), 1);
+        saveHubCloud(true);
+        onRefresh();
+      });
+    });
+
+    card.querySelectorAll('.sp-ans-kr, .sp-ans-ar').forEach((el) => el.addEventListener('click', () => el.classList.toggle('revealed')));
+  });
+}
 
 function renderSpeakingTab() {
   const bank = getAllSpeaking();
@@ -1990,7 +2350,7 @@ function renderSpeakingTab() {
   const overrides = state.hub.speakingOverrides || {};
   const q = ($('speakingSearch').value || '').trim().toLowerCase();
   const sf = state.speakingFilter;
-  const uf = state.speakingLessonFilter; // 'all' or unitNum ('10'..'18')
+  const uf = state.speakingLessonFilter;
 
   const filtered = bank.filter((sp) => {
     if (sf === 'hard' && flags[sp.id] !== 'hard') return false;
@@ -2008,172 +2368,13 @@ function renderSpeakingTab() {
     return true;
   });
 
-  $('speakingStatsSub').textContent = `عرض ${filtered.length} من ${bank.length} سؤال محادثة (كل سؤال بإجابتين بقواعد 2B — قابلة للتعديل والحذف والإضافة!)`;
-
+  $('speakingStatsSub').textContent = `عرض ${filtered.length} من ${bank.length} سؤال محادثة (كل سؤال بإجابتين بقواعد 2B — الترجمة مخفية افتراضيًا!)`;
   const container = $('speakingList');
   container.classList.toggle('hide-sp-ans', state.speakingHideAns);
-
-  if (!filtered.length) {
-    container.innerHTML = '<div class="panel-card" style="text-align:center; color:var(--muted);">مفيش أسئلة محادثة في الفلتر ده.</div>';
-    return;
-  }
-
-  // Render first 60 cards cleanly (fast on mobile)
   const slice = filtered.slice(0, 60);
-  container.innerHTML = slice.map((sp) => {
-    const ov = overrides[sp.id] || {};
-    const isHard = flags[sp.id] === 'hard';
-    const easyKr = ov.easyKr !== undefined ? ov.easyKr : sp.easyKr;
-    const easyAr = ov.easyAr !== undefined ? ov.easyAr : sp.easyAr;
-    const advKr = ov.advKr !== undefined ? ov.advKr : sp.advKr;
-    const advAr = ov.advAr !== undefined ? ov.advAr : sp.advAr;
-    const customList = ov.customAnswers || [];
-
-    return `<div class="sp-card ${isHard ? 'flag-hard' : ''}" data-spid="${escapeHtml(sp.id)}">
-      <div class="sp-top">
-        <div class="sp-badges">
-          <span class="sp-src">${escapeHtml(sp.source || sp.lessonId || '')}</span>
-          ${sp.grammar ? `<span class="sp-gram">${escapeHtml(sp.grammar)}</span>` : ''}
-        </div>
-        <div style="display:flex; gap:5px; align-items:center;">
-          <button type="button" class="btn btn-sm ${isHard ? 'btn-danger' : ''} btn-sp-flag">${isHard ? '🔴 للمراجعة' : '⚪ علّم'}</button>
-          ${sp.isCustom ? `<button type="button" class="btn-del-mini btn-sp-del-q">🗑</button>` : ''}
-        </div>
-      </div>
-      <div class="sp-qkr">${escapeHtml(sp.qKr)}</div>
-      <div class="sp-qar">${escapeHtml(sp.qAr)}</div>
-
-      ${!ov.hideEasy && easyKr ? `<div class="sp-ans easy">
-        <div class="sp-ans-head">
-          <span class="sp-ans-lbl">🟢 إجابة 1 (سهلة ومباشرة)</span>
-          <div class="sp-ans-acts">
-            <button type="button" class="mini-act btn-sp-edit" data-which="easy">✏️ تعديل</button>
-            <button type="button" class="mini-act btn-sp-hide" data-which="easy">🗑 شيل</button>
-          </div>
-        </div>
-        <div class="sp-ans-kr">${escapeHtml(easyKr)}</div>
-        <div class="sp-ans-ar">${escapeHtml(easyAr)}</div>
-      </div>` : (ov.hideEasy ? `<button type="button" class="btn btn-sm btn-sp-restore" data-which="easy" style="margin-bottom:6px;">↩️ استرجاع الإجابة السهلة</button>` : '')}
-
-      ${!ov.hideAdv && advKr ? `<div class="sp-ans adv">
-        <div class="sp-ans-head">
-          <span class="sp-ans-lbl">🔵 إجابة 2 (متقدمة بقواعد 2B)</span>
-          <div class="sp-ans-acts">
-            <button type="button" class="mini-act btn-sp-edit" data-which="adv">✏️ تعديل</button>
-            <button type="button" class="mini-act btn-sp-hide" data-which="adv">🗑 شيل</button>
-          </div>
-        </div>
-        <div class="sp-ans-kr">${escapeHtml(advKr)}</div>
-        <div class="sp-ans-ar">${escapeHtml(advAr)}</div>
-      </div>` : (ov.hideAdv ? `<button type="button" class="btn btn-sm btn-sp-restore" data-which="adv" style="margin-bottom:6px;">↩️ استرجاع الإجابة المتقدمة</button>` : '')}
-
-      ${customList.map((ca, cIdx) => `<div class="sp-ans custom">
-        <div class="sp-ans-head">
-          <span class="sp-ans-lbl">⭐ إجابتك الخاصة #${cIdx + 1}</span>
-          <div class="sp-ans-acts">
-            <button type="button" class="mini-act btn-sp-del-custom" data-cidx="${cIdx}">🗑 حذف</button>
-          </div>
-        </div>
-        <div class="sp-ans-kr">${escapeHtml(ca.kr)}</div>
-        <div class="sp-ans-ar">${escapeHtml(ca.ar)}</div>
-      </div>`).join('')}
-
-      <button type="button" class="btn btn-sm btn-sp-add-custom" style="margin-top:4px;">➕ أضف إجابتك الخاصة</button>
-    </div>`;
-  }).join('') + (filtered.length > 60 ? `<div class="panel-card" style="text-align:center; font-size:12.5px; color:var(--muted);">معروض أول 60 سؤال — استخدم فلتر الوحدة أو المراجعة فوق لعرض وحدة معينة بالظبط.</div>` : '');
-
-  // Bind Speaking events
-  container.querySelectorAll('.sp-card').forEach((card) => {
-    const spid = card.dataset.spid;
-    const orig = bank.find((x) => x.id === spid);
-    const getOv = () => {
-      if (!state.hub.speakingOverrides) state.hub.speakingOverrides = {};
-      if (!state.hub.speakingOverrides[spid]) state.hub.speakingOverrides[spid] = {};
-      return state.hub.speakingOverrides[spid];
-    };
-
-    const delQBtn = card.querySelector('.btn-sp-del-q');
-    if (delQBtn) {
-      delQBtn.addEventListener('click', () => {
-        if (!confirm('حذف سؤال المحادثة المضاف ده؟')) return;
-        state.hub.customSpeaking = (state.hub.customSpeaking || []).filter((x) => x.id !== spid);
-        saveHubCloud(true);
-        renderSpeakingTab();
-        renderReviewBank();
-        showToast('🗑 تم حذف السؤال');
-      });
-    }
-
-    card.querySelector('.btn-sp-flag').addEventListener('click', () => {
-      if (!state.hub.speakingFlags) state.hub.speakingFlags = {};
-      state.hub.speakingFlags[spid] = state.hub.speakingFlags[spid] === 'hard' ? '' : 'hard';
-      saveHubCloud();
-      renderSpeakingTab();
-      renderReviewBank();
-    });
-
-    card.querySelectorAll('.btn-sp-edit').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const w = btn.dataset.which;
-        const ov = getOv();
-        const curKr = w === 'easy' ? (ov.easyKr ?? orig.easyKr) : (ov.advKr ?? orig.advKr);
-        const curAr = w === 'easy' ? (ov.easyAr ?? orig.easyAr) : (ov.advAr ?? orig.advAr);
-        const newKr = prompt('عدّل الإجابة بالكوري:', curKr);
-        if (newKr === null) return;
-        const newAr = prompt('عدّل الترجمة بالمصري:', curAr);
-        if (newAr === null) return;
-        if (w === 'easy') { ov.easyKr = newKr.trim(); ov.easyAr = newAr.trim(); }
-        else { ov.advKr = newKr.trim(); ov.advAr = newAr.trim(); }
-        saveHubCloud(true);
-        renderSpeakingTab();
-        showToast('✅ تم تعديل الإجابة وحفظها');
-      });
-    });
-
-    card.querySelectorAll('.btn-sp-hide').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const w = btn.dataset.which;
-        const ov = getOv();
-        if (w === 'easy') ov.hideEasy = true; else ov.hideAdv = true;
-        saveHubCloud(true);
-        renderSpeakingTab();
-        showToast('🗑 تم إخفاء الإجابة (تقدر ترجعها في أي وقت)');
-      });
-    });
-
-    card.querySelectorAll('.btn-sp-restore').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const w = btn.dataset.which;
-        const ov = getOv();
-        if (w === 'easy') ov.hideEasy = false; else ov.hideAdv = false;
-        saveHubCloud(true);
-        renderSpeakingTab();
-      });
-    });
-
-    card.querySelector('.btn-sp-add-custom').addEventListener('click', () => {
-      const kr = prompt('اكتب إجابتك الخاصة بالكوري:');
-      if (!kr || !kr.trim()) return;
-      const ar = prompt('اكتب معناها بالمصري (اختياري):') || '';
-      const ov = getOv();
-      if (!ov.customAnswers) ov.customAnswers = [];
-      ov.customAnswers.push({ kr: kr.trim(), ar: ar.trim() });
-      saveHubCloud(true);
-      renderSpeakingTab();
-      showToast('⭐ تمت إضافة إجابتك وحفظها على Google Drive');
-    });
-
-    card.querySelectorAll('.btn-sp-del-custom').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const ov = getOv();
-        if (ov.customAnswers) ov.customAnswers.splice(Number(btn.dataset.cidx), 1);
-        saveHubCloud(true);
-        renderSpeakingTab();
-      });
-    });
-
-    card.querySelectorAll('.sp-ans-kr, .sp-ans-ar').forEach((el) => el.addEventListener('click', () => el.classList.toggle('revealed')));
-  });
+  container.innerHTML = renderSpeakingCardsHtml(slice, state.speakingShowAllAr)
+    + (filtered.length > 60 ? `<div class="panel-card" style="text-align:center; font-size:12.5px; color:var(--muted);">معروض أول 60 سؤال — استخدم فلتر الوحدة أو المراجعة فوق لعرض وحدة معينة بالظبط.</div>` : '');
+  bindSpeakingCardEvents(container, bank, () => renderSpeakingTab());
 }
 
 // ==================== TAB 5: GRAMMAR BOOK (REUSABLE RENDERER!) ====================
@@ -2272,7 +2473,14 @@ function renderGrammarCardsHtml(list, forceOpen = false) {
         </div>
         <div class="g-explain">${formatBidiAr(g.explainAr || '')}</div>
         ${(g.forms && g.forms.length) ? `<table class="g-table">${g.forms.map((row) => `<tr><td>${formatBidiAr(row[0])}</td><td>${escapeHtml(row[1])}</td></tr>`).join('')}</table>` : ''}
-        ${(g.examples && g.examples.length) ? `<div class="g-examples">${g.examples.map((ex) => `<div class="g-ex"><div class="g-ex-kr">${escapeHtml(ex.kr)}</div><div class="g-ex-ar">${escapeHtml(ex.ar)}</div></div>`).join('')}</div>` : ''}
+        ${(g.examples && g.examples.length) ? (() => {
+          const isExAr = state.grammarShowExAr || !!state.openAr['gex::' + g.id];
+          return `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
+            <span style="font-size:12px; font-weight:800; color:var(--teal);">✏️ أمثلة الكتاب (${g.examples.length})</span>
+            <button type="button" class="mini-act btn-gex-ar" data-gid="${escapeHtml(g.id)}">${isExAr ? '🙈 إخفاء الترجمة' : '👁 ترجمة الأمثلة'}</button>
+          </div>
+          <div class="g-examples">${g.examples.map((ex) => `<div class="g-ex"><div class="g-ex-kr">${escapeHtml(ex.kr)}</div>${isExAr ? `<div class="g-ex-ar">${escapeHtml(ex.ar)}</div>` : ''}</div>`).join('')}</div>`;
+        })() : ''}
         ${notesHtml}
         ${compHtml}
         ${g.tipAr ? `<div class="g-tip">💡 <strong>خلاصة سريعة:</strong> ${formatBidiAr(g.tipAr)}</div>` : ''}
@@ -2305,6 +2513,14 @@ function bindGrammarCardEvents(container, onUpdate) {
       });
     });
     const delBtn = card.querySelector('.btn-del-cgram');
+    const exArBtn = card.querySelector('.btn-gex-ar');
+    if (exArBtn) {
+      exArBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        state.openAr['gex::' + gid] = !(state.grammarShowExAr || state.openAr['gex::' + gid]);
+        onUpdate();
+      });
+    }
     if (delBtn) {
       delBtn.addEventListener('click', () => {
         if (!confirm('حذف القاعدة المضافة دي؟')) return;
@@ -2346,6 +2562,382 @@ function renderGrammarTab() {
 
   $('grammarList').innerHTML = renderGrammarCardsHtml(filtered, false);
   bindGrammarCardEvents($('grammarList'), () => { renderGrammarTab(); renderReviewBank(); });
+}
+
+// ==================== TAB 6: DEDICATED PRONUNCIATION TAB (🔊 النطق — SB 9 UNITS + WB 복습 4–6 + ALL 21 MP3s!) ====================
+
+function renderPronunciationTab() {
+  const container = $('pronList');
+  if (!container) return;
+  const pf = state.pronFilter || 'all';
+  const sb = BOOKS().studentBook || {};
+  const revs = WB_FULL().reviews || {};
+  let html = '';
+  let sbCount = 0;
+  let wbCount = 0;
+
+  if (pf === 'all' || pf === 'sb') {
+    const sbCards = [];
+    getUnitsList().forEach((u) => {
+      u.codes.forEach((code) => {
+        const texts = (sb[code] && sb[code].texts) || [];
+        texts.forEach((t, origIdx) => {
+          if (!isPronunciationText(t)) return;
+          sbCount++;
+          const scKey = `${code}::${origIdx}`;
+          const arKey = 'pron_sb::' + scKey;
+          const isArOpen = state.pronShowAllAr || !!state.openAr[arKey];
+          const lines = t.lines || [];
+          const hasAudio = hasAudioForKey(scKey);
+
+          sbCards.push(`<div class="text-block">
+            <div class="text-block-head">
+              <div class="text-block-title kr-ltr">${escapeHtml(u.title)} — ${escapeHtml(t.title)}</div>
+              <div class="text-block-acts">
+                ${renderSourceBadge(`📕 SB ${code}`)}
+                ${!hasAudio ? `<button type="button" class="mini-act audio-add-btn btn-audio-pick" data-akey="${escapeHtml(scKey)}">🎧 أضف MP3</button>` : ''}
+                <button type="button" class="mini-act btn-pron-ar" data-arkey="${escapeHtml(arKey)}">${isArOpen ? '🙈 ترجمة' : '👁 ترجمة'}</button>
+              </div>
+            </div>
+            ${renderAudioBoxHtml(scKey)}
+            ${t.pageImg ? `<div class="book-img-strip"><div class="book-img-thumb" data-zoom="${escapeHtml(t.pageImg)}"><img src="./${escapeHtml(t.pageImg)}" loading="lazy" alt="صورة النطق" /><div class="book-img-cap">🔍 صفحة النطق الأصلية (اضغط للتكبير)</div></div></div>` : ''}
+            <div class="full-kr-box">${lines.map((ln) => `<div class="dlg-line">${escapeHtml(ln.kr)}</div>`).join('')}</div>
+            ${isArOpen ? `<div class="full-ar-box">${lines.map((ln) => `<div class="dlg-line">${escapeHtml(ln.ar)}</div>`).join('')}</div>` : ''}
+          </div>`);
+        });
+      });
+    });
+    if (sbCards.length) {
+      html += `<div class="unit-header">📕 تمارين النطق في كتاب الطالب (Student's Book — 9 وحدات)</div>` + sbCards.join('');
+    }
+  }
+
+  if (pf === 'all' || pf === 'wb') {
+    const wbCards = [];
+    ['rev4', 'rev5', 'rev6'].forEach((rk) => {
+      const rv = revs[rk];
+      if (!rv || !rv.pronunciation) return;
+      const pr = rv.pronunciation;
+      const revName = rk === 'rev4' ? '복습 4 (10–12)' : rk === 'rev5' ? '복습 5 (13–15)' : '복습 6 (16–18)';
+      wbCards.push(`<div class="panel-card" style="margin-bottom:8px; padding:11px 13px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">
+          <strong style="color:var(--teal-dark); font-size:13.5px;">📘 الورك بوك — ${revName}</strong>
+          ${pr.bookPage ? renderSourceBadge(`📘 WB ${pr.bookPage}`, 'rev') : ''}
+        </div>
+        ${pr.pageImg ? `<div class="book-img-strip" style="margin-bottom:0;"><div class="book-img-thumb" data-zoom="${escapeHtml(pr.pageImg)}"><img src="./${escapeHtml(pr.pageImg)}" loading="lazy" alt="صفحة النطق ${revName}" /><div class="book-img-cap">🔍 صفحة النطق الأصلية (${escapeHtml(pr.bookPage || '')})</div></div></div>` : ''}
+      </div>`);
+
+      (pr.rules || []).forEach((r, rIdx) => {
+        wbCount++;
+        const arKey = `pron_wb::${rk}::${rIdx}`;
+        const isArOpen = state.pronShowAllAr || !!state.openAr[arKey];
+        wbCards.push(`<div class="text-block">
+          <div class="text-block-head">
+            <div class="text-block-title kr-ltr">${escapeHtml(r.unit || revName)}</div>
+            <div class="text-block-acts">
+              ${renderSourceBadge(`📘 WB ${revName.split(' ')[0]}`, 'rev')}
+              <button type="button" class="mini-act btn-pron-ar" data-arkey="${arKey}">${isArOpen ? '🙈 ترجمة' : '👁 ترجمة'}</button>
+            </div>
+          </div>
+          ${r.audioKey ? renderAudioBoxHtml(r.audioKey) : ''}
+          <div class="g-explain">${formatBidiAr(r.ruleAr || '')}</div>
+          ${r.ruleKr ? `<div class="wb-qkr" style="font-size:13px;">${escapeHtml(r.ruleKr)}</div>` : ''}
+          <div class="g-examples">${(r.examples || []).map((ex) => `
+            <div class="g-ex">
+              <div class="g-ex-kr">${escapeHtml(ex.kr)} ${ex.pron ? `<span class="mini-tag" style="margin-left:6px;">${escapeHtml(ex.pron)}</span>` : ''}</div>
+              ${(isArOpen && ex.ar) ? `<div class="g-ex-ar">${escapeHtml(ex.ar)}</div>` : ''}
+            </div>`).join('')}</div>
+        </div>`);
+      });
+    });
+    if (wbCards.length) {
+      html += `<div class="unit-header">📘 تمارين النطق في الورك بوك (Workbook — 복습 4 / 5 / 6)</div>` + wbCards.join('');
+    }
+  }
+
+  container.innerHTML = html || '<div class="panel-card">لا توجد تمارين نطق.</div>';
+  container.querySelectorAll('.book-img-thumb').forEach((el) => el.addEventListener('click', () => openLightbox('./' + el.dataset.zoom)));
+  container.querySelectorAll('.btn-pron-ar').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const k = btn.dataset.arkey;
+      state.openAr[k] = !(state.pronShowAllAr || state.openAr[k]);
+      renderPronunciationTab();
+    });
+  });
+  bindAudioEvents(container);
+}
+
+// ==================== DEDICATED WRITING BANK (✍️ 12 OFFICIAL TOPICS — DUAL 2-PARAGRAPH EDITABLE MODELS!) ====================
+
+function renderWritingCardsHtml(list, showAllAr = false) {
+  const flags = state.hub.writingFlags || {};
+  const overrides = state.hub.writingOverrides || {};
+  if (!list || !list.length) {
+    return '<div class="panel-card" style="text-align:center; color:var(--muted);">مفيش مواضيع كتابة في الفلتر ده.</div>';
+  }
+  return list.map((w) => {
+    const ov = overrides[w.id] || {};
+    const isHard = flags[w.id] === 'hard';
+    const isArOpen = showAllAr || !!state.openAr['wr::' + w.id];
+    const e1Title = ov.e1Title !== undefined ? ov.e1Title : (w.essay1Title || 'فكرة 1 (برجرافين)');
+    const e1Kr = ov.e1Kr !== undefined ? ov.e1Kr : (w.essay1Kr || '');
+    const e1Ar = ov.e1Ar !== undefined ? ov.e1Ar : (w.essay1Ar || '');
+    const e2Title = ov.e2Title !== undefined ? ov.e2Title : (w.essay2Title || 'فكرة 2 مختلفة (برجرافين)');
+    const e2Kr = ov.e2Kr !== undefined ? ov.e2Kr : (w.essay2Kr || '');
+    const e2Ar = ov.e2Ar !== undefined ? ov.e2Ar : (w.essay2Ar || '');
+    const customList = ov.customEssays || [];
+
+    return `<div class="sp-card ${isHard ? 'flag-hard' : ''}" data-wrid="${escapeHtml(w.id)}">
+      <div class="sp-top">
+        <div class="sp-badges">
+          ${renderSourceBadge(w.sourceBadge || (w.isCustom ? '⭐ موضوعك الخاص' : '✍️ كتابة'), w.sourceType === 'wb' ? 'rev' : w.isCustom ? 'custom' : '')}
+          ${(w.grammarUsed || []).map((gr) => `<span class="sp-gram">${escapeHtml(gr)}</span>`).join('')}
+        </div>
+        <div style="display:flex; gap:5px; align-items:center;">
+          <button type="button" class="mini-act btn-wr-ar">${isArOpen ? '🙈 ترجمة' : '👁 ترجمة'}</button>
+          <button type="button" class="btn btn-sm ${isHard ? 'btn-danger' : ''} btn-wr-flag">${isHard ? '🔴 للمراجعة' : '⚪ علّم'}</button>
+          ${w.isCustom ? `<button type="button" class="btn-del-mini btn-wr-del-topic">🗑</button>` : ''}
+        </div>
+      </div>
+
+      ${w.pageImg ? `<div class="book-img-strip"><div class="book-img-thumb" data-zoom="${escapeHtml(w.pageImg)}"><img src="./${escapeHtml(w.pageImg)}" loading="lazy" alt="صفحة الكتابة" /><div class="book-img-cap">🔍 صفحة الكتابة الأصلية (اضغط للتكبير)</div></div></div>` : ''}
+
+      <div class="sp-qkr" style="margin-bottom:4px;">${escapeHtml(w.titleKr || '')}</div>
+      ${w.titleAr ? `<div style="font-size:13px; color:var(--teal-dark); font-weight:700; margin-bottom:5px;">${escapeHtml(w.titleAr)}</div>` : ''}
+      ${w.promptKr ? `<div class="wb-qkr" style="font-size:13px; white-space:pre-line; margin-bottom:5px;">${escapeHtml(w.promptKr)}</div>` : ''}
+      ${(isArOpen && w.promptAr) ? `<div class="wb-prompt" style="margin-bottom:8px;">${escapeHtml(w.promptAr)}</div>` : ''}
+
+      ${!ov.hideE1 && e1Kr ? `<div class="sp-ans easy" style="margin-top:8px;">
+        <div class="sp-ans-head">
+          <span class="sp-ans-lbl">🟢 نموذج 1 (برجرافين — بلغة بسيطة وقواعد 2B)</span>
+          <div class="sp-ans-acts">
+            <button type="button" class="mini-act btn-wr-edit" data-which="e1">✏️ تعديل</button>
+            <button type="button" class="mini-act btn-wr-hide" data-which="e1">🗑 شيل</button>
+          </div>
+        </div>
+        <div class="wr-idea-sub">💡 ${escapeHtml(e1Title)}</div>
+        <div class="wr-essay-kr">${escapeHtml(e1Kr)}</div>
+        ${(isArOpen && e1Ar) ? `<div class="wr-essay-ar">${escapeHtml(e1Ar)}</div>` : ''}
+      </div>` : (ov.hideE1 ? `<button type="button" class="btn btn-sm btn-wr-restore" data-which="e1" style="margin:6px 0;">↩️ استرجاع نموذج 1</button>` : '')}
+
+      ${!ov.hideE2 && e2Kr ? `<div class="sp-ans adv">
+        <div class="sp-ans-head">
+          <span class="sp-ans-lbl">🔵 نموذج 2 (فكرة مختلفة — برجرافين بقواعد 2B)</span>
+          <div class="sp-ans-acts">
+            <button type="button" class="mini-act btn-wr-edit" data-which="e2">✏️ تعديل</button>
+            <button type="button" class="mini-act btn-wr-hide" data-which="e2">🗑 شيل</button>
+          </div>
+        </div>
+        <div class="wr-idea-sub">💡 ${escapeHtml(e2Title)}</div>
+        <div class="wr-essay-kr">${escapeHtml(e2Kr)}</div>
+        ${(isArOpen && e2Ar) ? `<div class="wr-essay-ar">${escapeHtml(e2Ar)}</div>` : ''}
+      </div>` : (ov.hideE2 ? `<button type="button" class="btn btn-sm btn-wr-restore" data-which="e2" style="margin-bottom:6px;">↩️ استرجاع نموذج 2</button>` : '')}
+
+      ${customList.map((ce, cIdx) => `<div class="sp-ans custom">
+        <div class="sp-ans-head">
+          <span class="sp-ans-lbl">⭐ قطعتك الخاصة #${cIdx + 1}</span>
+          <div class="sp-ans-acts">
+            <button type="button" class="mini-act btn-wr-edit-custom" data-cidx="${cIdx}">✏️ تعديل</button>
+            <button type="button" class="mini-act btn-wr-del-custom" data-cidx="${cIdx}">🗑 حذف</button>
+          </div>
+        </div>
+        ${ce.title ? `<div class="wr-idea-sub">💡 ${escapeHtml(ce.title)}</div>` : ''}
+        <div class="wr-essay-kr">${escapeHtml(ce.kr)}</div>
+        ${(isArOpen && ce.ar) ? `<div class="wr-essay-ar">${escapeHtml(ce.ar)}</div>` : ''}
+      </div>`).join('')}
+
+      <button type="button" class="btn btn-sm btn-wr-add-custom" style="margin-top:4px;">➕ اكتب قطعتك الخاصة على الموضوع ده</button>
+    </div>`;
+  }).join('');
+}
+
+function openWritingEditor(ctx) {
+  state.wrEditCtx = ctx;
+  $('wrEditTitle').textContent = ctx.modalTitle || '✏️ تعديل قطعة الكتابة';
+  $('wrEditSubTitle').value = ctx.title || '';
+  $('wrEditKr').value = ctx.kr || '';
+  $('wrEditAr').value = ctx.ar || '';
+  $('writingEditModal').classList.remove('hidden');
+}
+
+function saveWritingEditor() {
+  const ctx = state.wrEditCtx;
+  if (!ctx) return;
+  const kr = ($('wrEditKr').value || '').trim();
+  const ar = ($('wrEditAr').value || '').trim();
+  const title = ($('wrEditSubTitle').value || '').trim();
+  if (!kr) return showToast('اكتب النص الكوري الأول');
+
+  if (!state.hub.writingOverrides) state.hub.writingOverrides = {};
+  if (!state.hub.writingOverrides[ctx.wid]) state.hub.writingOverrides[ctx.wid] = {};
+  const ov = state.hub.writingOverrides[ctx.wid];
+
+  if (ctx.kind === 'e1') {
+    ov.e1Title = title || 'فكرة 1';
+    ov.e1Kr = kr;
+    ov.e1Ar = ar;
+  } else if (ctx.kind === 'e2') {
+    ov.e2Title = title || 'فكرة 2';
+    ov.e2Kr = kr;
+    ov.e2Ar = ar;
+  } else if (ctx.kind === 'custom_add') {
+    if (!ov.customEssays) ov.customEssays = [];
+    ov.customEssays.push({ title: title || 'قطعتي الخاصة', kr, ar });
+  } else if (ctx.kind === 'custom_edit') {
+    if (ov.customEssays && ov.customEssays[ctx.cidx]) {
+      ov.customEssays[ctx.cidx] = { title: title || 'قطعتي الخاصة', kr, ar };
+    }
+  }
+
+  saveHubCloud(true);
+  $('writingEditModal').classList.add('hidden');
+  state.wrEditCtx = null;
+  if (typeof ctx.onRefresh === 'function') ctx.onRefresh();
+  renderWritingTab();
+  showToast('✅ تم حفظ قطعتك ومزامنتها على Google Drive!');
+}
+
+function bindWritingCardEvents(container, list, onRefresh) {
+  container.querySelectorAll('.book-img-thumb').forEach((el) => el.addEventListener('click', () => openLightbox('./' + el.dataset.zoom)));
+  container.querySelectorAll('.sp-card[data-wrid]').forEach((card) => {
+    const wid = card.dataset.wrid;
+    const orig = list.find((x) => x.id === wid) || {};
+    const getOv = () => {
+      if (!state.hub.writingOverrides) state.hub.writingOverrides = {};
+      if (!state.hub.writingOverrides[wid]) state.hub.writingOverrides[wid] = {};
+      return state.hub.writingOverrides[wid];
+    };
+
+    const arBtn = card.querySelector('.btn-wr-ar');
+    if (arBtn) {
+      arBtn.addEventListener('click', () => {
+        state.openAr['wr::' + wid] = !state.openAr['wr::' + wid];
+        onRefresh();
+      });
+    }
+
+    const delTopic = card.querySelector('.btn-wr-del-topic');
+    if (delTopic) {
+      delTopic.addEventListener('click', () => {
+        if (!confirm('حذف موضوع الكتابة المضاف ده؟')) return;
+        state.hub.customWriting = (state.hub.customWriting || []).filter((x) => x.id !== wid);
+        saveHubCloud(true);
+        onRefresh();
+        showToast('🗑 تم حذف الموضوع');
+      });
+    }
+
+    card.querySelector('.btn-wr-flag').addEventListener('click', () => {
+      if (!state.hub.writingFlags) state.hub.writingFlags = {};
+      state.hub.writingFlags[wid] = state.hub.writingFlags[wid] === 'hard' ? '' : 'hard';
+      saveHubCloud();
+      onRefresh();
+    });
+
+    card.querySelectorAll('.btn-wr-edit').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const w = btn.dataset.which;
+        const ov = getOv();
+        openWritingEditor({
+          wid,
+          kind: w,
+          modalTitle: w === 'e1' ? '✏️ تعديل نموذج 1' : '✏️ تعديل نموذج 2',
+          title: w === 'e1' ? (ov.e1Title ?? orig.essay1Title) : (ov.e2Title ?? orig.essay2Title),
+          kr: w === 'e1' ? (ov.e1Kr ?? orig.essay1Kr) : (ov.e2Kr ?? orig.essay2Kr),
+          ar: w === 'e1' ? (ov.e1Ar ?? orig.essay1Ar) : (ov.e2Ar ?? orig.essay2Ar),
+          onRefresh,
+        });
+      });
+    });
+
+    card.querySelectorAll('.btn-wr-hide').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const w = btn.dataset.which;
+        const ov = getOv();
+        if (w === 'e1') ov.hideE1 = true; else ov.hideE2 = true;
+        saveHubCloud(true);
+        onRefresh();
+        showToast('🗑 تم إخفاء النموذج (تقدر تسترجعه في أي وقت)');
+      });
+    });
+
+    card.querySelectorAll('.btn-wr-restore').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const w = btn.dataset.which;
+        const ov = getOv();
+        if (w === 'e1') ov.hideE1 = false; else ov.hideE2 = false;
+        saveHubCloud(true);
+        onRefresh();
+      });
+    });
+
+    card.querySelector('.btn-wr-add-custom').addEventListener('click', () => {
+      openWritingEditor({
+        wid,
+        kind: 'custom_add',
+        modalTitle: '⭐ اكتب قطعتك الخاصة على الموضوع',
+        title: '',
+        kr: '',
+        ar: '',
+        onRefresh,
+      });
+    });
+
+    card.querySelectorAll('.btn-wr-edit-custom').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const cidx = Number(btn.dataset.cidx);
+        const ov = getOv();
+        const ce = (ov.customEssays && ov.customEssays[cidx]) || {};
+        openWritingEditor({
+          wid,
+          kind: 'custom_edit',
+          cidx,
+          modalTitle: `✏️ تعديل قطعتك الخاصة #${cidx + 1}`,
+          title: ce.title || '',
+          kr: ce.kr || '',
+          ar: ce.ar || '',
+          onRefresh,
+        });
+      });
+    });
+
+    card.querySelectorAll('.btn-wr-del-custom').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!confirm('حذف قطعتك دي؟')) return;
+        const ov = getOv();
+        if (ov.customEssays) ov.customEssays.splice(Number(btn.dataset.cidx), 1);
+        saveHubCloud(true);
+        onRefresh();
+      });
+    });
+  });
+}
+
+function renderWritingTab() {
+  const container = $('writingList');
+  if (!container) return;
+  const all = getAllWriting();
+  const flags = state.hub.writingFlags || {};
+  const q = ($('writingSearch') && $('writingSearch').value || '').trim().toLowerCase();
+  const wf = state.writingFilter || 'all';
+
+  const filtered = all.filter((w) => {
+    if (wf === 'sb' && w.sourceType !== 'sb') return false;
+    if (wf === 'wb' && w.sourceType !== 'wb') return false;
+    if (wf === 'custom' && !w.isCustom) return false;
+    if (wf === 'hard' && flags[w.id] !== 'hard') return false;
+    if (q) {
+      const hay = `${w.titleKr} ${w.titleAr} ${w.promptKr} ${w.promptAr} ${w.essay1Kr} ${w.essay2Kr} ${(w.grammarUsed || []).join(' ')}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if ($('writingStatsSub')) {
+    $('writingStatsSub').textContent = `عرض ${filtered.length} من ${all.length} موضوع كتابة (9 وحدات + 3 مراجعات — كل موضوع بحلّين برجرافين قابلين للتعديل والإضافة!)`;
+  }
+  container.innerHTML = renderWritingCardsHtml(filtered, state.writingShowAllAr);
+  bindWritingCardEvents(container, all, () => renderWritingTab());
 }
 
 // ==================== TAB 6: UNIFIED WEAK-SPOTS REVIEW BANK ====================
@@ -2533,6 +3125,12 @@ const UADD_META = {
     showSkill: false,
     camHint: '📸 صوّر أي جمل أو تعبيرات مهمة — Gemini هيستخرجها ويترجمها بالمصري ويحفظها في بنك المراجعة!',
   },
+  writing: {
+    title: '➕ إضافة موضوع أو قطعة كتابة جديدة',
+    showUnit: true,
+    showSkill: false,
+    camHint: '📸 صوّر أي قطعة كتابة (مكتوبة بإيدك أو من ورقة) — Gemini هيقرأها بالكوري ويترجمها بالمصري ويحفظها في بنك الكتابة!',
+  },
 };
 
 function openUniversalAdd(section, defaultUnitNum) {
@@ -2627,6 +3225,15 @@ function renderUAddManualFields(section) {
       <label class="field-label">ترجمة إجابة 2 (مصري)</label>
       <input id="umAdvAr" class="input" placeholder="اختياري..." />
     `;
+  } else if (section === 'writing') {
+    box.innerHTML = `
+      <label class="field-label" style="margin-top:0;">عنوان الموضوع بالكوري أو العربي *</label>
+      <input id="umTitle" class="input" placeholder="مثال: 나의 한국 생활 / حياتي في كوريا" />
+      <label class="field-label">قطعة الكتابة بالكوري (برجرافين أو أكتر) *</label>
+      <textarea id="umKr" class="input input-ltr" rows="6" placeholder="اكتب القطعة الكورية هنا..."></textarea>
+      <label class="field-label">الترجمة بالمصري (اختياري)</label>
+      <textarea id="umAr" class="input" rows="4" placeholder="ترجمة القطعة بالمصري..."></textarea>
+    `;
   }
 }
 
@@ -2644,7 +3251,7 @@ async function runUAddCameraOcr() {
   const unitNum = $('uAddUnitSelect').value || state.selectedUnitNum || '10';
   const u = getUnitInfo(unitNum);
   const skill = $('uAddSkillSelect').value || 'reading';
-  const apiSection = section === 'phrase' ? 'vocab' : section;
+  const apiSection = section === 'phrase' ? 'vocab' : section === 'writing' ? 'text' : section;
 
   $('btnURunOcr').disabled = true;
   $('uCamLoading').classList.remove('hidden');
@@ -2756,6 +3363,31 @@ async function runUAddCameraOcr() {
           addedCount++;
         }
       });
+    } else if (section === 'writing') {
+      const lines = Array.isArray(data.lines) ? data.lines : [];
+      if (lines.length) {
+        if (!state.hub.customWriting) state.hub.customWriting = [];
+        state.hub.customWriting.unshift({
+          id: 'cwr_' + Date.now(),
+          unitNum,
+          reviewId: u.reviewId,
+          sourceType: 'custom',
+          sourceBadge: `⭐ قطعتك (${unitNum}단원)`,
+          titleKr: data.title || 'قطعة كتابة مصوّرة',
+          titleAr: '',
+          promptKr: '',
+          promptAr: '',
+          grammarUsed: [],
+          essay1Title: 'القطعة المستخرجة بالكاميرا',
+          essay1Kr: lines.map((l) => String(l.kr || '').trim()).filter(Boolean).join('\n'),
+          essay1Ar: lines.map((l) => String(l.ar || '').trim()).filter(Boolean).join('\n'),
+          essay2Title: '',
+          essay2Kr: '',
+          essay2Ar: '',
+          isCustom: true,
+        });
+        addedCount = 1;
+      }
     }
 
     if (!addedCount) {
@@ -2875,6 +3507,31 @@ function saveUAddManual() {
       advAr: ($('umAdvAr').value || '').trim(),
       isCustom: true,
     });
+  } else if (section === 'writing') {
+    const title = ($('umTitle').value || '').trim();
+    const kr = ($('umKr').value || '').trim();
+    const ar = ($('umAr').value || '').trim();
+    if (!kr) return showToast('اكتب القطعة الكورية الأول');
+    if (!state.hub.customWriting) state.hub.customWriting = [];
+    state.hub.customWriting.unshift({
+      id: 'cwr_' + Date.now(),
+      unitNum,
+      reviewId: u.reviewId,
+      sourceType: 'custom',
+      sourceBadge: `⭐ قطعتك (${unitNum}단원)`,
+      titleKr: title || 'قطعة كتابة خاصة',
+      titleAr: '',
+      promptKr: '',
+      promptAr: '',
+      grammarUsed: [],
+      essay1Title: 'قطعتك الخاصة',
+      essay1Kr: kr,
+      essay1Ar: ar,
+      essay2Title: '',
+      essay2Kr: '',
+      essay2Ar: '',
+      isCustom: true,
+    });
   }
 
   saveHubCloud(true);
@@ -2887,7 +3544,7 @@ function saveUAddManual() {
 
 function switchTab(tab) {
   state.activeTab = tab;
-  ['viewDictation', 'viewDetail', 'viewAddDictation', 'viewLessonsBook', 'viewWorkbook', 'viewSpeaking', 'viewGrammar', 'viewReviewBank', 'viewSettings']
+  ['viewDictation', 'viewDetail', 'viewAddDictation', 'viewLessonsBook', 'viewWorkbook', 'viewSpeaking', 'viewGrammar', 'viewWriting', 'viewPronunciation', 'viewReviewBank', 'viewSettings']
     .forEach((id) => $(id).classList.add('hidden'));
 
   if (tab === 'dictation') $('viewDictation').classList.remove('hidden');
@@ -2895,6 +3552,8 @@ function switchTab(tab) {
   else if (tab === 'workbook') $('viewWorkbook').classList.remove('hidden');
   else if (tab === 'speaking') $('viewSpeaking').classList.remove('hidden');
   else if (tab === 'grammar') $('viewGrammar').classList.remove('hidden');
+  else if (tab === 'writing') $('viewWriting').classList.remove('hidden');
+  else if (tab === 'pronunciation') $('viewPronunciation').classList.remove('hidden');
   else if (tab === 'review') $('viewReviewBank').classList.remove('hidden');
   else if (tab === 'settings') $('viewSettings').classList.remove('hidden');
 
@@ -2904,6 +3563,26 @@ function switchTab(tab) {
 
 function bindEvents() {
   document.querySelectorAll('.nav-item').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+  $('btnOpenWriting').addEventListener('click', () => switchTab('writing'));
+  $('btnOpenWritingFromUnits').addEventListener('click', () => switchTab('writing'));
+  $('btnBackFromWriting').addEventListener('click', () => switchTab('lessons'));
+  $('btnWritingShowAr').addEventListener('click', (e) => {
+    state.writingShowAllAr = !state.writingShowAllAr;
+    e.target.classList.toggle('active', state.writingShowAllAr);
+    e.target.textContent = state.writingShowAllAr ? '🙈 إخفاء الترجمة' : '👁 إظهار الترجمة';
+    renderWritingTab();
+  });
+  $('btnAddWritingGlobal').addEventListener('click', () => openUniversalAdd('writing', '10'));
+  $('writingFilterChips').querySelectorAll('.filter-chip').forEach((c) => {
+    c.addEventListener('click', () => {
+      $('writingFilterChips').querySelectorAll('.filter-chip').forEach((x) => x.classList.remove('active'));
+      c.classList.add('active'); state.writingFilter = c.dataset.wf; renderWritingTab();
+    });
+  });
+  $('writingSearch').addEventListener('input', renderWritingTab);
+  $('btnCloseWrEdit').addEventListener('click', () => $('writingEditModal').classList.add('hidden'));
+  $('writingEditModal').addEventListener('click', (e) => { if (e.target === $('writingEditModal')) $('writingEditModal').classList.add('hidden'); });
+  $('btnSaveWrEdit').addEventListener('click', saveWritingEditor);
   $('btnRefresh').addEventListener('click', () => syncFromCloud(false));
   $('btnOpenSettings').addEventListener('click', () => switchTab('settings'));
   $('btnCloseSettings').addEventListener('click', () => switchTab('dictation'));
@@ -2914,7 +3593,11 @@ function bindEvents() {
   $('btnBackFromAdd').addEventListener('click', () => switchTab('dictation'));
   $('btnBackLessons').addEventListener('click', () => switchTab('dictation'));
   $('btnDetailHideKr').addEventListener('click', (e) => { $('detailSentences').classList.toggle('hide-kr'); e.target.classList.toggle('active'); });
-  $('btnDetailHideAr').addEventListener('click', (e) => { $('detailSentences').classList.toggle('hide-ar'); e.target.classList.toggle('active'); });
+  $('btnDetailHideAr').addEventListener('click', (e) => {
+    const collapsed = $('detailSentences').classList.toggle('collapse-ar');
+    e.target.classList.toggle('active', !collapsed);
+    e.target.textContent = collapsed ? '👁 إظهار الترجمة' : '🙈 إخفاء الترجمة';
+  });
   $('btnDetailOnlyWrong').addEventListener('click', (e) => { $('detailSentences').classList.toggle('only-wrong'); e.target.classList.toggle('active'); });
 
   $('btnSaveDetail').addEventListener('click', async () => {
@@ -3015,9 +3698,19 @@ function bindEvents() {
     switchTab('speaking');
   });
   $('btnVocabHideKr').addEventListener('click', (e) => { $('sbVocabGrid').classList.toggle('hide-kr'); e.target.classList.toggle('active'); });
-  $('btnVocabHideAr').addEventListener('click', (e) => { $('sbVocabGrid').classList.toggle('hide-ar'); e.target.classList.toggle('active'); });
+  $('btnVocabHideAr').addEventListener('click', (e) => {
+    state.vocabShowAllAr = !state.vocabShowAllAr;
+    e.target.classList.toggle('active', state.vocabShowAllAr);
+    e.target.textContent = state.vocabShowAllAr ? '🙈 إخفاء كل الترجمة' : '👁 إظهار كل الترجمة';
+    renderSbLessonView();
+  });
   $('btnSbHideKr').addEventListener('click', (e) => { $('sbTextsBox').classList.toggle('hide-kr'); e.target.classList.toggle('active'); });
-  $('btnSbHideAr').addEventListener('click', (e) => { $('sbTextsBox').classList.toggle('hide-ar'); e.target.classList.toggle('active'); });
+  $('btnSbHideAr').addEventListener('click', (e) => {
+    state.sbShowAllAr = !state.sbShowAllAr;
+    e.target.classList.toggle('active', state.sbShowAllAr);
+    e.target.textContent = state.sbShowAllAr ? '🙈 إخفاء كل الترجمة' : '👁 إظهار كل الترجمة';
+    renderSbLessonView();
+  });
   $('btnSbOnlyHard').addEventListener('click', (e) => { $('sbTextsBox').classList.toggle('only-wrong'); e.target.classList.toggle('active'); });
 
   // Universal Add Modal triggers across ALL sections
@@ -3079,7 +3772,12 @@ function bindEvents() {
     renderWbListening();
   });
   $('btnWbListHideKr').addEventListener('click', (e) => { $('wbListeningBox').classList.toggle('hide-kr'); e.target.classList.toggle('active'); });
-  $('btnWbListHideAr').addEventListener('click', (e) => { $('wbListeningBox').classList.toggle('hide-ar'); e.target.classList.toggle('active'); });
+  $('btnWbListHideAr').addEventListener('click', (e) => {
+    state.wbRevShowAllAr = !state.wbRevShowAllAr;
+    e.target.classList.toggle('active', state.wbRevShowAllAr);
+    e.target.textContent = state.wbRevShowAllAr ? '🙈 إخفاء كل الترجمة' : '👁 إظهار كل الترجمة';
+    renderWbListening();
+  });
 
   // Quiz
   $('reviewBlockChips').querySelectorAll('.filter-chip').forEach((c) => {
@@ -3165,6 +3863,12 @@ function bindEvents() {
   });
   $('speakingLessonFilter').addEventListener('change', (e) => { state.speakingLessonFilter = e.target.value; renderSpeakingTab(); });
   $('speakingSearch').addEventListener('input', renderSpeakingTab);
+  $('btnSpeakingShowAr').addEventListener('click', (e) => {
+    state.speakingShowAllAr = !state.speakingShowAllAr;
+    e.target.classList.toggle('active', state.speakingShowAllAr);
+    e.target.textContent = state.speakingShowAllAr ? '🙈 إخفاء الترجمة' : '👁 إظهار الترجمة';
+    renderSpeakingTab();
+  });
   $('btnSpeakingHideAns').addEventListener('click', (e) => {
     state.speakingHideAns = !state.speakingHideAns;
     e.target.classList.toggle('active', state.speakingHideAns);
@@ -3172,6 +3876,12 @@ function bindEvents() {
   });
 
   // Grammar
+  $('btnGrammarShowExAr').addEventListener('click', (e) => {
+    state.grammarShowExAr = !state.grammarShowExAr;
+    e.target.classList.toggle('active', state.grammarShowExAr);
+    e.target.textContent = state.grammarShowExAr ? '🙈 إخفاء ترجمة الأمثلة' : '👁 ترجمة الأمثلة';
+    renderGrammarTab();
+  });
   $('grammarFilterChips').querySelectorAll('.filter-chip').forEach((c) => {
     c.addEventListener('click', () => {
       $('grammarFilterChips').querySelectorAll('.filter-chip').forEach((x) => x.classList.remove('active'));
@@ -3179,6 +3889,20 @@ function bindEvents() {
     });
   });
   $('grammarSearch').addEventListener('input', renderGrammarTab);
+
+  // Pronunciation Tab
+  $('pronFilterChips').querySelectorAll('.filter-chip').forEach((c) => {
+    c.addEventListener('click', () => {
+      $('pronFilterChips').querySelectorAll('.filter-chip').forEach((x) => x.classList.remove('active'));
+      c.classList.add('active'); state.pronFilter = c.dataset.pf; renderPronunciationTab();
+    });
+  });
+  $('btnPronShowAr').addEventListener('click', (e) => {
+    state.pronShowAllAr = !state.pronShowAllAr;
+    e.target.classList.toggle('active', state.pronShowAllAr);
+    e.target.textContent = state.pronShowAllAr ? '🙈 إخفاء الترجمة' : '👁 إظهار الترجمة';
+    renderPronunciationTab();
+  });
 
   // Review Bank
   $('bankFilterChips').querySelectorAll('.filter-chip').forEach((c) => {

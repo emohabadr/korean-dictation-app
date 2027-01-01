@@ -170,17 +170,16 @@ html, body {
 .bar-sc { font-size: 10.5px; font-weight: 800; margin-bottom: 3px; }
 .bar-dt { font-size: 10px; color: var(--muted); margin-top: 4px; }
 
-/* Filter Chips & Subtabs */
-.chip-row { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 10px; scrollbar-width: none; }
-.chip-row::-webkit-scrollbar { display: none; }
+/* Filter Chips & Subtabs — Wrap cleanly so ALL Workbook/Review sections are visible without broken horizontal scroll! */
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 2px; margin-bottom: 10px; }
 .filter-chip {
   flex-shrink: 0;
   border: 1.5px solid var(--border);
   background: #fff;
   color: var(--text);
-  padding: 6px 11px;
+  padding: 5.5px 10px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
   cursor: pointer;
   font-family: inherit;
@@ -430,9 +429,15 @@ html, body {
   display: flex;
   gap: 8px;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: #9ec5be #ebf3f1;
   margin-bottom: 10px;
-  padding-bottom: 4px;
+  padding-bottom: 6px;
 }
+.book-img-strip::-webkit-scrollbar { height: 6px; }
+.book-img-strip::-webkit-scrollbar-track { background: #ebf3f1; border-radius: 999px; }
+.book-img-strip::-webkit-scrollbar-thumb { background: #9ec5be; border-radius: 999px; }
 .book-img-thumb {
   position: relative;
   flex-shrink: 0;
@@ -578,7 +583,7 @@ html, body {
 .quiz-explain { background: var(--teal-soft); color: var(--teal-dark); padding: 9px 11px; border-radius: 10px; font-size: 13px; line-height: 1.6; margin: 9px 0; }
 .unit-header { font-size: 13px; font-weight: 800; color: var(--teal); padding: 7px 4px 5px; border-bottom: 1.5px solid #d7e7e4; margin: 9px 0 7px; direction: ltr; text-align: left; }
 
-/* Bottom Navigation (6 Tabs) */
+/* Bottom Navigation (7 Tabs including dedicated Pronunciation tab!) */
 .bottom-nav {
   position: fixed;
   bottom: 0;
@@ -588,12 +593,12 @@ html, body {
   background: #fff;
   border-top: 1px solid var(--border);
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(7, 1fr);
   padding: 5px 2px calc(5px + var(--safe-bottom));
   box-shadow: 0 -2px 12px rgba(0,0,0,0.05);
 }
-.nav-item { border: none; background: none; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 1px; font-family: inherit; font-size: 10px; font-weight: 700; cursor: pointer; }
-.nav-item .ico { font-size: 17px; line-height: 1; }
+.nav-item { border: none; background: none; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 1px; font-family: inherit; font-size: 9.5px; font-weight: 700; cursor: pointer; }
+.nav-item .ico { font-size: 16px; line-height: 1; }
 .nav-item.active { color: var(--teal); }
 
 .toast { position: fixed; top: 62px; left: 50%; transform: translateX(-50%); z-index: 90; background: #162825; color: #fff; padding: 9px 16px; border-radius: 999px; font-size: 13px; font-weight: 700; box-shadow: 0 8px 24px rgba(0,0,0,0.22); max-width: 92vw; text-align: center; }
@@ -919,4 +924,65 @@ html, body {
   border-radius: 10px;
   padding: 10px 12px;
   margin-bottom: 9px;
+}
+
+/* Collapse translations cleanly (ZERO wasted vertical space!) */
+.collapse-ar .sent-ar,
+.collapse-ar .vocab-ar,
+.collapse-ar .sp-qar,
+.collapse-ar .sp-ans-ar,
+.collapse-ar .g-ex-ar,
+.collapse-ar .full-ar-box { display: none; }
+.collapse-ar .sent-ar.ar-open,
+.collapse-ar .vocab-ar.ar-open,
+.collapse-ar .sp-qar.ar-open,
+.collapse-ar .sp-ans-ar.ar-open,
+.collapse-ar .g-ex-ar.ar-open,
+.collapse-ar .full-ar-box.ar-open { display: block; }
+
+.sb-listen-qs {
+  margin: 8px 0;
+  padding: 9px 10px;
+  border-radius: 11px;
+  background: #f4f9fb;
+  border: 1.5px solid #c5deea;
+}
+.sb-listen-qs-head {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--blue);
+  margin-bottom: 7px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Writing Bank Cards (2-Paragraph Simple SNU 2B Dual Models + Editable!) */
+.wr-essay-kr {
+  font-family: "Noto Sans KR", sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.78;
+  direction: ltr;
+  text-align: left;
+  white-space: pre-line;
+  color: var(--text);
+}
+.wr-essay-ar {
+  font-size: 13.5px;
+  line-height: 1.75;
+  direction: rtl;
+  text-align: right;
+  white-space: pre-line;
+  color: #2f423e;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(15,109,99,0.22);
+}
+.wr-idea-sub {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--teal-dark);
+  margin-bottom: 5px;
 }
