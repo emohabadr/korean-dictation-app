@@ -80,6 +80,7 @@ const state = {
   pronShowAllAr: false,
   writingFilter: 'all',
   writingShowAllAr: false,
+  writingWongojiMode: true,
   wrEditCtx: null,
   lightboxZoom: 1,
   wbTableReveal: {},
@@ -956,6 +957,7 @@ function renderAll() {
   renderSpeakingTab();
   renderGrammarTab();
   renderPronunciationTab();
+  renderBlankWongojiSheet();
   renderWritingTab();
   renderReviewBank();
 }
@@ -2883,14 +2885,159 @@ function renderPronunciationTab() {
   bindAudioEvents(container);
 }
 
-// ==================== DEDICATED WRITING BANK (✍️ 12 OFFICIAL TOPICS — DUAL 2-PARAGRAPH EDITABLE MODELS!) ====================
+// ==================== AUTHENTIC KOREAN TOPIK 원고지 (300자 SQUARED PAPER ENGINE) ====================
+
+function buildWongojiLayout(rawText, minRows = 15) {
+  const text = String(rawText || '').replace(/\r\n/g, '\n').trim();
+  const rows = [];
+  const ensureRow = (r) => {
+    while (rows.length <= r) {
+      rows.push(Array.from({ length: 20 }, () => ({ ch: '', cls: '', tuck: '' })));
+    }
+  };
+  let row = 0;
+  let col = 0;
+  let lastCell = 0;
+
+  if (text) {
+    const paras = text.split(/\n+/).map((p) => p.trim()).filter(Boolean);
+    paras.forEach((para, pIdx) => {
+      if (pIdx > 0 && col > 0) { row++; col = 0; }
+      ensureRow(row);
+      rows[row][0] = { ch: '', cls: 'wg-indent', tuck: '' };
+      col = 1;
+
+      const tokens = [];
+      for (let i = 0; i < para.length; i++) {
+        const c = para[i];
+        if (/[0-9]/.test(c) && i + 1 < para.length && /[0-9]/.test(para[i + 1])) {
+          tokens.push({ ch: c + para[i + 1], twoDigit: true });
+          i++;
+        } else {
+          tokens.push({ ch: c, twoDigit: false });
+        }
+      }
+
+      tokens.forEach((tok) => {
+        const c = tok.ch;
+        if (c === ' ') {
+          if (col === 0) return;
+          ensureRow(row);
+          col++;
+          if (col >= 20) { row++; col = 0; }
+          return;
+        }
+        if ((c === '.' || c === ',') && col === 0 && row > 0) {
+          ensureRow(row - 1);
+          rows[row - 1][19].tuck += c;
+          return;
+        }
+        ensureRow(row);
+        let cls = '';
+        if (tok.twoDigit) cls = 'wg-two-digit';
+        else if (c === '.' || c === ',') cls = 'wg-punct-bl';
+        rows[row][col] = { ch: c, cls, tuck: '' };
+        lastCell = row * 20 + (col + 1);
+        col++;
+        if (col >= 20) { row++; col = 0; }
+      });
+    });
+  }
+
+  const totalRows = Math.max(minRows, rows.length);
+  ensureRow(totalRows - 1);
+  return { rows, lastCell, totalCells: totalRows * 20 };
+}
+
+function renderWongojiHtml(rawText, opts = {}) {
+  const minRows = opts.minRows || 15;
+  const isBlank = !String(rawText || '').trim();
+  const { rows, lastCell } = buildWongojiLayout(rawText, minRows);
+  const reached = lastCell >= 280;
+
+  const gridRowsHtml = rows.map((cells, rIdx) => {
+    const endNum = (rIdx + 1) * 20;
+    const isMile = endNum % 100 === 0;
+    const cellsHtml = cells.map((cell) => {
+      const tuckHtml = cell.tuck ? `<span class="wg-tuck">${escapeHtml(cell.tuck)}</span>` : '';
+      return `<div class="wg-cell ${cell.cls}">${escapeHtml(cell.ch)}${tuckHtml}</div>`;
+    }).join('');
+    const gapHtml = isMile
+      ? `<div class="wg-row-gap milestone"><span class="wg-row-num">줄 ${rIdx + 1}</span><span class="wg-mile-tag">${endNum}자</span></div>`
+      : `<div class="wg-row-gap"><span class="wg-row-num">${endNum}</span></div>`;
+    return `<div class="wg-row">${cellsHtml}</div>${gapHtml}`;
+  }).join('');
+
+  const metaHtml = opts.hideMeta ? '' : `
+    <div class="wg-sheet-meta">
+      <span class="wg-count-badge ${reached ? 'ok' : ''}">
+        ${isBlank ? '📝 ورقة فاضية (300 مربع — 15 صف × 20)' : `📊 وصلت لمربع ${lastCell} / 300자 ${reached ? '✅ (متوافق مع الامتحان)' : ''}`}
+      </span>
+      <span style="font-size:11px; color:var(--muted); font-weight:700;">↔️ اسحب يمين/شمال على الموبايل لو الشاشة صغيرة</span>
+    </div>`;
+
+  return `<div class="wg-sheet-wrap">${metaHtml}<div class="wg-scroll"><div class="wg-paper">${gridRowsHtml}</div></div></div>`;
+}
+
+function renderBlankWongojiSheet() {
+  const inp = $('blankWongojiInput');
+  const box = $('blankWongojiGrid');
+  const cnt = $('blankWongojiCounter');
+  if (!box) return;
+  const txt = inp ? inp.value : '';
+  const { lastCell } = buildWongojiLayout(txt, 15);
+  if (cnt) {
+    cnt.classList.toggle('reached', lastCell >= 280);
+    cnt.innerHTML = `📊 عدد المربعات: <strong>${lastCell} / 300자</strong> ${lastCell >= 280 ? '✅ ممتاز (وصلت لحد الامتحان!)' : '(الهدف: 280–300자)'}`;
+  }
+  box.innerHTML = renderWongojiHtml(txt, { minRows: 15, hideMeta: true });
+}
+
+function printBlankWongojiSheet() {
+  const txt = ($('blankWongojiInput') && $('blankWongojiInput').value) || '';
+  const gridHtml = renderWongojiHtml(txt, { minRows: 15, hideMeta: true });
+  const w = window.open('', '_blank');
+  if (!w) return showToast('⚠️ اسمح بفتح النوافذ المنبثقة للطباعة');
+  w.document.write(`<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><title>TOPIK 쓰기 답안지 (300자 원고지)</title>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700;800&display=swap" rel="stylesheet">
+    <style>
+      body { font-family: "Noto Sans KR", sans-serif; margin: 18mm 14mm; background: #fff; color: #111; }
+      h1 { text-align: center; font-size: 18px; color: #a9322c; margin: 0 0 6px; }
+      .sub { text-align: center; font-size: 12px; color: #555; margin-bottom: 14px; }
+      .wg-paper { border: 2.5px double #c94b45; padding: 10px 8px 6px; background: #fff; }
+      .wg-row { display: grid; grid-template-columns: repeat(20, 1fr); border: 1.5px solid #c94b45; }
+      .wg-cell { position: relative; height: 32px; border-right: 1px solid #e29e9a; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700; }
+      .wg-cell:last-child { border-right: none; }
+      .wg-cell:nth-child(10) { border-right: 1.5px solid #d47b76; }
+      .wg-cell.wg-punct-bl { align-items: flex-end; justify-content: flex-start; padding: 0 0 3px 3px; }
+      .wg-cell.wg-two-digit { font-size: 12px; }
+      .wg-tuck { position: absolute; right: 1px; bottom: 1px; font-size: 12px; }
+      .wg-row-gap { height: 7px; display: flex; justify-content: space-between; align-items: center; font-size: 10px; color: #c94b45; }
+      .wg-row-gap.milestone { height: 18px; background: #fff3f2; padding: 0 5px; margin: 1px 0 3px; }
+      .wg-mile-tag { background: #c94b45; color: #fff; padding: 1px 6px; border-radius: 99px; font-weight: 800; }
+      @media print { body { margin: 10mm; } }
+    </style></head><body>
+    <h1>TOPIK 쓰기 답안지 (300자 원고지)</h1>
+    <div class="sub">서울대 한국어+ 2B • 이름: __________________ • 날짜: __________________</div>
+    ${gridHtml}
+    <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 350); };</script>
+    </body></html>`);
+  w.document.close();
+}
+
+// ==================== DEDICATED WRITING BANK (✍️ 12 OFFICIAL TOPICS — DUAL 300자 TOPIK 원고지 MODELS!) ====================
 
 function renderWritingCardsHtml(list, showAllAr = false) {
   const flags = state.hub.writingFlags || {};
   const overrides = state.hub.writingOverrides || {};
+  const useGrid = state.writingWongojiMode !== false;
   if (!list || !list.length) {
     return '<div class="panel-card" style="text-align:center; color:var(--muted);">مفيش مواضيع كتابة في الفلتر ده.</div>';
   }
+  const renderEssayBody = (kr, unitNum) => {
+    if (useGrid) return renderWongojiHtml(kr, { minRows: 15 });
+    return `<div class="wr-essay-kr">${highlightUnitGrammar(escapeHtml(kr), unitNum)}</div>`;
+  };
   return list.map((w) => {
     const ov = overrides[w.id] || {};
     const isHard = flags[w.id] === 'hard';
@@ -2916,7 +3063,7 @@ function renderWritingCardsHtml(list, showAllAr = false) {
         </div>
       </div>
 
-      ${w.pageImg ? `<div class="book-img-strip"><div class="book-img-thumb" data-zoom="${escapeHtml(w.pageImg)}"><img src="./${escapeHtml(w.pageImg)}" loading="lazy" alt="صفحة الكتابة" /><div class="book-img-cap">🔍 صفحة الكتابة الأصلية (اضغط للتكبير)</div></div></div>` : ''}
+      ${w.pageImg ? `<div class="book-img-strip"><div class="book-img-thumb" data-zoom="${escapeHtml(w.pageImg)}"><img src="./${escapeHtml(w.pageImg)}" loading="lazy" alt="صفحة الكتابة" /><div class="book-img-cap">🔍 صفحة الكتابة الأصلية (اضغط للزوم)</div></div></div>` : ''}
 
       <div class="sp-qkr" style="margin-bottom:4px;">${escapeHtml(w.titleKr || '')}</div>
       ${w.titleAr ? `<div style="font-size:13px; color:var(--teal-dark); font-weight:700; margin-bottom:5px;">${escapeHtml(w.titleAr)}</div>` : ''}
@@ -2926,27 +3073,27 @@ function renderWritingCardsHtml(list, showAllAr = false) {
 
       ${!ov.hideE1 && e1Kr ? `<div class="sp-ans easy" style="margin-top:8px;">
         <div class="sp-ans-head">
-          <span class="sp-ans-lbl">🟢 نموذج 1 (سهل للحفظ — برجرافين بكلمات وقواعد 2B)</span>
+          <span class="sp-ans-lbl">🟢 نموذج 1 (فورما TOPIK — 300 مربع سهل للحفظ)</span>
           <div class="sp-ans-acts">
             <button type="button" class="mini-act btn-wr-edit" data-which="e1">✏️ تعديل</button>
             <button type="button" class="mini-act btn-wr-hide" data-which="e1">🗑 شيل</button>
           </div>
         </div>
         <div class="wr-idea-sub">💡 ${escapeHtml(e1Title)}</div>
-        <div class="wr-essay-kr">${highlightUnitGrammar(escapeHtml(e1Kr), w.unitNum)}</div>
+        ${renderEssayBody(e1Kr, w.unitNum)}
         ${(isArOpen && e1Ar) ? `<div class="wr-essay-ar">${escapeHtml(e1Ar)}</div>` : ''}
       </div>` : (ov.hideE1 ? `<button type="button" class="btn btn-sm btn-wr-restore" data-which="e1" style="margin:6px 0;">↩️ استرجاع نموذج 1</button>` : '')}
 
       ${!ov.hideE2 && e2Kr ? `<div class="sp-ans adv">
         <div class="sp-ans-head">
-          <span class="sp-ans-lbl">🔵 نموذج 2 (فكرة تانية سهلة — برجرافين بكلمات وقواعد 2B)</span>
+          <span class="sp-ans-lbl">🔵 نموذج 2 (فكرة تانية — فورما TOPIK 300 مربع)</span>
           <div class="sp-ans-acts">
             <button type="button" class="mini-act btn-wr-edit" data-which="e2">✏️ تعديل</button>
             <button type="button" class="mini-act btn-wr-hide" data-which="e2">🗑 شيل</button>
           </div>
         </div>
         <div class="wr-idea-sub">💡 ${escapeHtml(e2Title)}</div>
-        <div class="wr-essay-kr">${highlightUnitGrammar(escapeHtml(e2Kr), w.unitNum)}</div>
+        ${renderEssayBody(e2Kr, w.unitNum)}
         ${(isArOpen && e2Ar) ? `<div class="wr-essay-ar">${escapeHtml(e2Ar)}</div>` : ''}
       </div>` : (ov.hideE2 ? `<button type="button" class="btn btn-sm btn-wr-restore" data-which="e2" style="margin-bottom:6px;">↩️ استرجاع نموذج 2</button>` : '')}
 
@@ -2959,7 +3106,7 @@ function renderWritingCardsHtml(list, showAllAr = false) {
           </div>
         </div>
         ${ce.title ? `<div class="wr-idea-sub">💡 ${escapeHtml(ce.title)}</div>` : ''}
-        <div class="wr-essay-kr">${escapeHtml(ce.kr)}</div>
+        ${renderEssayBody(ce.kr, w.unitNum)}
         ${(isArOpen && ce.ar) ? `<div class="wr-essay-ar">${escapeHtml(ce.ar)}</div>` : ''}
       </div>`).join('')}
 
@@ -2968,12 +3115,21 @@ function renderWritingCardsHtml(list, showAllAr = false) {
   }).join('');
 }
 
+function updateWrEditCounter() {
+  const el = $('wrEditCountBar');
+  if (!el) return;
+  const { lastCell } = buildWongojiLayout($('wrEditKr').value || '', 15);
+  el.classList.toggle('reached', lastCell >= 280);
+  el.innerHTML = `📊 عدّاد مربعات TOPIK: <strong>${lastCell} / 300자</strong> ${lastCell >= 280 ? '✅ ممتاز!' : ''}`;
+}
+
 function openWritingEditor(ctx) {
   state.wrEditCtx = ctx;
   $('wrEditTitle').textContent = ctx.modalTitle || '✏️ تعديل قطعة الكتابة';
   $('wrEditSubTitle').value = ctx.title || '';
   $('wrEditKr').value = ctx.kr || '';
   $('wrEditAr').value = ctx.ar || '';
+  updateWrEditCounter();
   $('writingEditModal').classList.remove('hidden');
 }
 
@@ -3876,6 +4032,53 @@ function bindEvents() {
   $('btnOpenWriting').addEventListener('click', () => switchTab('writing'));
   $('btnOpenWritingFromUnits').addEventListener('click', () => switchTab('writing'));
   $('btnBackFromWriting').addEventListener('click', () => switchTab('lessons'));
+  $('btnWritingToggleGrid').addEventListener('click', (e) => {
+    state.writingWongojiMode = !state.writingWongojiMode;
+    e.target.classList.toggle('active', state.writingWongojiMode);
+    e.target.textContent = state.writingWongojiMode ? '📝 ورقة TOPIK (مربعات)' : '📄 عرض كنص عادي';
+    renderWritingTab();
+    if (state.selectedUnitNum) renderSbLessonView();
+    renderWbListening();
+  });
+  $('btnToggleBlankSheet').addEventListener('click', (e) => {
+    const hidden = $('blankWongojiBody').classList.toggle('hidden');
+    e.target.textContent = hidden ? '▾ فتح الورقة الفاضية' : '▴ طي الورقة';
+  });
+  $('blankWongojiInput').addEventListener('input', renderBlankWongojiSheet);
+  $('btnClearBlankWongoji').addEventListener('click', () => {
+    $('blankWongojiInput').value = '';
+    renderBlankWongojiSheet();
+  });
+  $('btnPrintBlankWongoji').addEventListener('click', printBlankWongojiSheet);
+  $('btnSaveBlankWongoji').addEventListener('click', () => {
+    const kr = ($('blankWongojiInput').value || '').trim();
+    if (!kr) return showToast('اكتب قطعتك الأول عشان تحفظها في بنكي');
+    const title = prompt('اكتب عنوان لقطعتك (مثال: تمرين كتابة الوحدة 10):') || 'تمرين ورقة TOPIK (300자)';
+    if (!state.hub.customWriting) state.hub.customWriting = [];
+    state.hub.customWriting.unshift({
+      id: 'cwr_' + Date.now(),
+      unitNum: '10',
+      reviewId: 'rev4',
+      sourceType: 'custom',
+      sourceBadge: '⭐ تمرينك في ورقة TOPIK',
+      titleKr: title.trim(),
+      titleAr: '',
+      promptKr: '',
+      promptAr: '',
+      grammarUsed: [],
+      essay1Title: 'قطعتك من ورقة التمرين',
+      essay1Kr: kr,
+      essay1Ar: '',
+      essay2Title: '',
+      essay2Kr: '',
+      essay2Ar: '',
+      isCustom: true,
+    });
+    saveHubCloud(true);
+    renderWritingTab();
+    showToast('💾 تم حفظ قطعتك في بنك الكتابة ومزامنتها على Drive!');
+  });
+  $('wrEditKr').addEventListener('input', updateWrEditCounter);
   $('btnWritingShowAr').addEventListener('click', (e) => {
     state.writingShowAllAr = !state.writingShowAllAr;
     e.target.classList.toggle('active', state.writingShowAllAr);

@@ -1061,6 +1061,187 @@ html, body {
   direction: ltr;
 }
 
+.lock-logo-img {
+  width: 82px;
+  height: 82px;
+  border-radius: 20px;
+  display: block;
+  margin: 0 auto 12px;
+  box-shadow: 0 8px 22px rgba(15,109,99,0.28);
+}
+
+/* ==================== AUTHENTIC KOREAN TOPIK 원고지 (300자 SQUARED PAPER!) ==================== */
+.wg-blank-card {
+  border: 1.5px solid #e7b5b2;
+  background: #fffcfa;
+}
+.wg-rules-box {
+  background: #fff7f6;
+  border: 1px solid #f0c9c6;
+  border-radius: 9px;
+  padding: 7px 10px;
+  margin-bottom: 9px;
+  font-size: 12px;
+}
+.wg-rules-box summary {
+  cursor: pointer;
+  font-weight: 800;
+  color: #9e2d27;
+  list-style: none;
+}
+.wg-rules-box summary::-webkit-details-marker { display: none; }
+.wg-rules-box ul {
+  margin: 6px 0 2px;
+  padding-right: 17px;
+  line-height: 1.65;
+  color: #4a2422;
+}
+.wg-live-counter {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--teal-dark);
+  background: #eef7f5;
+  border: 1px solid #c4e0da;
+  border-radius: 8px;
+  padding: 4px 9px;
+  margin-top: 6px;
+  display: inline-block;
+}
+.wg-live-counter.reached {
+  background: var(--green-soft);
+  border-color: #9ad8ac;
+  color: #0e6b27;
+}
+
+.wg-sheet-wrap {
+  margin-top: 6px;
+}
+.wg-sheet-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.wg-count-badge {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #fdecec;
+  color: #9e2d27;
+  border: 1px solid #ebb5b2;
+  direction: rtl;
+}
+.wg-count-badge.ok {
+  background: var(--green-soft);
+  color: #0e6b27;
+  border-color: #9ad8ac;
+}
+.wg-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 6px;
+  direction: ltr;
+  scrollbar-width: thin;
+  scrollbar-color: #d9827e #faeceb;
+}
+.wg-scroll::-webkit-scrollbar { height: 6px; }
+.wg-scroll::-webkit-scrollbar-track { background: #faeceb; border-radius: 999px; }
+.wg-scroll::-webkit-scrollbar-thumb { background: #d9827e; border-radius: 999px; }
+
+.wg-paper {
+  min-width: 470px;
+  background: #fffdf8;
+  border: 2.5px double #c94b45;
+  border-radius: 6px;
+  padding: 8px 7px 6px;
+  box-shadow: inset 0 0 0 1px #f3cbc8;
+  direction: ltr;
+}
+.wg-row {
+  display: grid;
+  grid-template-columns: repeat(20, 1fr);
+  border-top: 1.5px solid #c94b45;
+  border-bottom: 1.5px solid #c94b45;
+  border-left: 1.5px solid #c94b45;
+  border-right: 1.5px solid #c94b45;
+  background: #fffefb;
+}
+.wg-cell {
+  position: relative;
+  height: 27px;
+  border-right: 1px solid #e6a8a4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Noto Sans KR", sans-serif;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #172321;
+  line-height: 1;
+  user-select: text;
+}
+.wg-cell:last-child { border-right: none; }
+.wg-cell:nth-child(10) { border-right: 1.5px solid #d47b76; }
+.wg-cell.wg-indent::before {
+  content: '↳';
+  font-size: 9px;
+  color: #d6a4a1;
+  opacity: 0.7;
+}
+.wg-cell.wg-punct-bl {
+  align-items: flex-end;
+  justify-content: flex-start;
+  padding: 0 0 3px 3px;
+  font-size: 14px;
+}
+.wg-cell.wg-two-digit {
+  font-size: 11px;
+  letter-spacing: -0.6px;
+}
+.wg-tuck {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #172321;
+  line-height: 1;
+}
+.wg-row-gap {
+  height: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px;
+  font-family: "Noto Sans KR", sans-serif;
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #c94b45;
+}
+.wg-row-gap.milestone {
+  height: 16px;
+  background: #fff3f2;
+  margin: 1px 0 3px;
+  padding: 0 5px;
+  border-radius: 3px;
+}
+.wg-mile-tag {
+  background: #c94b45;
+  color: #fff;
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+.wg-row-num {
+  color: #c97c77;
+  font-size: 9px;
+  font-weight: 700;
+}
+
 /* Strict RTL for all Arabic text blocks */
 .wb-prompt, .wb-group-ar, .wb-ans-ar, .sp-qar, .sp-ans-ar, .g-notes-list, .g-comp-exar {
   direction: rtl;

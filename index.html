@@ -7,10 +7,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="서울대 2B" />
-  <title>서울대 한국어+ 2B — مساعدك الشامل</title>
-  <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" type="image/png" href="./icon-192.png" />
-  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <title>서울대 한국어+ 2B — TOPIK مساعدك الشامل</title>
+  <link rel="manifest" href="./manifest.json?v=14" />
+  <link rel="icon" type="image/png" href="./icon-192.png?v=14" />
+  <link rel="apple-touch-icon" href="./icon-192.png?v=14" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@500;700;800&family=Noto+Sans+KR:wght@500;700;800&display=swap" rel="stylesheet" />
@@ -45,8 +45,9 @@
       </div>
       <label class="field-label" for="wrEditSubTitle" style="margin-top:0;">عنوان الفكرة (اختياري)</label>
       <input id="wrEditSubTitle" class="input" placeholder="مثال: فكرتي الخاصة عن الموضوع..." />
-      <label class="field-label" for="wrEditKr">النص بالكوري (تقدر تكتب برجرافين أو أكتر) *</label>
+      <label class="field-label" for="wrEditKr">النص بالكوري (هدف الامتحان: 300 مربع — اضغط Enter مرتين بين البرجرافين) *</label>
       <textarea id="wrEditKr" class="input input-ltr" rows="7" placeholder="اكتب القطعة الكورية هنا..."></textarea>
+      <div id="wrEditCountBar" class="wg-live-counter">📊 عدّاد مربعات TOPIK: <strong>0 / 300자</strong></div>
       <label class="field-label" for="wrEditAr">الترجمة بالمصري (اختياري)</label>
       <textarea id="wrEditAr" class="input" rows="4" placeholder="ترجمة القطعة بالمصري..."></textarea>
       <button type="button" id="btnSaveWrEdit" class="btn btn-primary btn-full" style="margin-top:12px;">💾 حفظ ومزامنة مع Google Drive</button>
@@ -107,7 +108,7 @@
   <!-- LOCK / SETUP SCREEN -->
   <section id="lockScreen" class="lock-screen hidden">
     <div class="lock-card">
-      <div class="lock-logo"><span>받아</span><span style="font-size:12px; opacity:0.9;">2B</span></div>
+      <img class="lock-logo-img" src="./icon-192.png?v=14" alt="서울대 2B TOPIK" />
       <h1>서울대 한국어+ 2B</h1>
       <p>كتاب الطالب + الورك بوك + الجرامر + الإملاء + بنك المحادثة — كله في تطبيق واحد متزامن مع Google Drive واللابتوب وتيليجرام.</p>
       <label class="field-label" for="setupApi">رابط السيرفر (Apps Script URL)</label>
@@ -498,11 +499,46 @@
       <section id="viewWriting" class="hidden">
         <div class="sheet-header-bar">
           <button id="btnBackFromWriting" class="btn btn-sm">→ رجوع للوحدات</button>
-          <button id="btnWritingShowAr" class="btn btn-sm">👁 إظهار الترجمة</button>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button id="btnWritingToggleGrid" class="btn btn-sm active">📝 ورقة TOPIK (مربعات)</button>
+            <button id="btnWritingShowAr" class="btn btn-sm">👁 إظهار الترجمة</button>
+          </div>
         </div>
         <div class="panel-card" style="padding:12px 14px;">
-          <h2 style="margin-bottom:3px;">✍️ بنك الكتابة الكامل (쓰기 — 12 موضوع)</h2>
-          <div id="writingStatsSub" style="font-size:12px; color:var(--muted);">كل مواضيع الكتابة في الوحدات (10–18) + مراجعات الورك بوك (복습 4–6) — كل موضوع بحلّين مختلفين (برجرافين بلغة بسيطة وقواعد 2B) قابلين للتعديل وإضافة قطعك!</div>
+          <h2 style="margin-bottom:3px;">✍️ بنك الكتابة الكامل — فورما امتحان TOPIK (300자 원고지)</h2>
+          <div id="writingStatsSub" style="font-size:12px; color:var(--muted);">كل الـ 12 موضوع (9 وحدات + 3 مراجعات) بحلّين مختلفين يوصلوا لـ 300 مربع مكتوبين جوه ورقة TOPIK المربعات + ورقة فاضية للتمرين والطباعة!</div>
+        </div>
+
+        <!-- BLANK 300-SQUARE TOPIK 원고지 PRACTICE SHEET (Always available!) -->
+        <div class="panel-card wg-blank-card" id="blankWongojiCard">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+            <div>
+              <h2 style="margin:0; color:#a9322c;">📝 ورقة امتحان TOPIK الفاضية للتمرين (300 مربع — 원고지)</h2>
+              <div style="font-size:11.5px; color:var(--muted); margin-top:2px;">15 صف × 20 مربع = 300자 بالظبط زي الامتحان — اكتب تحت وهيتنقل فورًا في المربعات، أو اطبعها فاضية!</div>
+            </div>
+            <button type="button" id="btnToggleBlankSheet" class="btn btn-sm">▴ طي الورقة</button>
+          </div>
+          <div id="blankWongojiBody">
+            <details class="wg-rules-box">
+              <summary>📏 4 قواعد ذهبية للكتابة في ورق TOPIK المربعات (원고지) ▾</summary>
+              <ul>
+                <li><strong>أول كل برجراف:</strong> سيب <strong>مربع واحد فاضي</strong> (들여쓰기) في أول السطر.</li>
+                <li><strong>المسافة بين الكلمات:</strong> سيب <strong>مربع فاضي</strong>، بس لو المسافة جت أول سطر جديد ما تسيبش مربع.</li>
+                <li><strong>النقطة (.) والفاصلة (,):</strong> بتاخد مربع لوحدها (في الزاوية تحت شمال)، وممنوع تيجي في أول سطر جديد (تتحط في آخر مربع في السطر اللي قبله).</li>
+                <li><strong>الأرقام (زي 20 أو 30):</strong> كل رقمين بيتكتبوا سوا في <strong>مربع واحد</strong>، والرقم المفرد في مربع.</li>
+              </ul>
+            </details>
+            <textarea id="blankWongojiInput" class="input input-ltr" rows="4" placeholder="اكتب هنا بالكوري عشان تتمرن على الورقة المربعات (اضغط Enter مرتين لبداية برجراف جديد)... أو سيبها فاضية عشان تشوف وتطبع الورقة الفاضية!"></textarea>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin:8px 0;">
+              <div id="blankWongojiCounter" class="wg-live-counter" style="margin:0;">📊 عدد المربعات: <strong>0 / 300자</strong></div>
+              <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                <button type="button" id="btnPrintBlankWongoji" class="btn btn-sm">🖨️ طباعة / PDF فاضية</button>
+                <button type="button" id="btnSaveBlankWongoji" class="btn btn-primary btn-sm">💾 حفظ في بنكي</button>
+                <button type="button" id="btnClearBlankWongoji" class="btn btn-danger btn-sm">🧹 مسح</button>
+              </div>
+            </div>
+            <div id="blankWongojiGrid"></div>
+          </div>
         </div>
         <button type="button" class="section-add-btn" id="btnAddWritingGlobal">➕ إضافة موضوع أو قطعة كتابة جديدة (يدوي أو بالكاميرا 📸)</button>
         <div class="chip-row" id="writingFilterChips">
