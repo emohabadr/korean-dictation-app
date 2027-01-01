@@ -699,3 +699,69 @@ html, body {
 }
 .cam-pick-btn .ico { font-size: 24px; line-height: 1; }
 .cam-pick-btn.primary { border-style: solid; border-color: var(--teal); background: var(--teal-soft); }
+
+/* Attached Audio Player Bar (MP3 + Speed + Seek + Loop + Drive Sync) */
+.audio-box {
+  background: linear-gradient(180deg, #f1f9f8, #f7fbfa);
+  border: 1.5px solid #c3dfd9;
+  border-radius: 12px;
+  padding: 9px 11px;
+  margin-bottom: 9px;
+}
+.audio-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 7px;
+  flex-wrap: wrap;
+}
+.audio-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+.audio-name {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--teal-dark);
+  direction: ltr;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.audio-sync-pill {
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #e2f3ef;
+  color: var(--teal);
+  flex-shrink: 0;
+}
+.audio-sync-pill.uploading { background: var(--amber-soft); color: #8c5500; }
+.audio-acts { display: flex; gap: 4px; flex-shrink: 0; }
+.audio-el { width: 100%; height: 38px; display: block; border-radius: 8px; }
+.audio-ctrl-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 7px;
+  direction: ltr;
+}
+.audio-ctl-btn {
+  border: 1px solid #c3dfd9;
+  background: #fff;
+  color: var(--teal-dark);
+  border-radius: 7px;
+  padding: 4px 8px;
+  font-size: 11.5px;
+  font-weight: 800;
+  font-family: inherit;
+  cursor: pointer;
+}
+.audio-ctl-btn.active { background: var(--teal); color: #fff; border-color: var(--teal); }
+.mini-act.audio-add-btn { background: var(--blue-soft); border-color: var(--blue-border); color: var(--blue); }

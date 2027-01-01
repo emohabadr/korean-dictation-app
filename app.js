@@ -34,6 +34,7 @@ const EMPTY_HUB = {
   customGrammar: [],    // [{ id, unitNum, lessonId, reviewId, pattern, title, explainAr, forms, examples, tipAr, isCustom: true }]
   customSpeaking: [],   // [{ id, unitNum, lessonId, reviewId, source, grammar, qKr, qAr, easyKr, easyAr, advKr, advAr, isCustom: true }]
   customWbExercises: {},// { "10": [{ id, section, promptAr, qKr, answer, explainAr, isCustom: true }] }
+  textAudio: {},        // { "10-1::3" | "wb::rev4::0": { fileId, name, mimeType, size, url } }
   customQuestions: [],
   phrases: [],
   quizHistory: [],
@@ -67,6 +68,13 @@ const state = {
   lineByLineBlocks: {}, // "10-2::0" or "wb::rev4::0" -> true for line-by-line mode (default false = Full-Flow!)
   // Universal Add Modal (Camera + Manual across all sections)
   uAdd: { section: 'vocab', mode: 'cam', imageBase64: '' },
+  // Audio Attachments (IndexedDB + Google Drive Sync)
+  pendingAudioKey: null,
+  localAudioKeys: new Set(),
+  localAudioNames: {},
+  audioBlobUrls: {},
+  audioUploading: {},
+  audioDownloading: {},
   // Workbook
   activeWbSub: 'exercises',
   wbListenRev: 'rev4',
@@ -193,6 +201,331 @@ function fmtDate(iso) {
 
 function todayKstIso() {
   return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+// ==================== AUDIO ATTACHMENTS (INDEXEDDB + GOOGLE DRIVE SYNC) ====================
+
+function openAudioDb() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) return resolve(null);
+    const req = indexedDB.open('kd_audio_db', 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains('tracks')) db.createObjectStore('tracks', { keyPath: 'key' });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function audioDbPut(key, blob, name, mimeType) {
+  try {
+    const db = await openAudioDb();
+    if (!db) return;
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction('tracks', 'readwrite');
+      tx.objectStore('tracks').put({ key, blob, name: name || 'audio.mp3', mimeType: mimeType || blob.type || 'audio/mpeg', updatedAt: Date.now() });
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+    });
+    state.localAudioKeys.add(key);
+    state.localAudioNames[key] = name || 'audio.mp3';
+  } catch (e) { console.warn('audioDbPut failed', e); }
+}
+
+async function audioDbGet(key) {
+  try {
+    const db = await openAudioDb();
+    if (!db) return null;
+    return await new Promise((resolve) => {
+      const tx = db.transaction('tracks', 'readonly');
+      const req = tx.objectStore('tracks').get(key);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    });
+  } catch { return null; }
+}
+
+async function audioDbDelete(key) {
+  try {
+    const db = await openAudioDb();
+    if (!db) return;
+    await new Promise((resolve) => {
+      const tx = db.transaction('tracks', 'readwrite');
+      tx.objectStore('tracks').delete(key);
+      tx.oncomplete = resolve;
+      tx.onerror = resolve;
+    });
+  } catch {}
+  state.localAudioKeys.delete(key);
+  delete state.localAudioNames[key];
+}
+
+async function audioDbLoadAllKeys() {
+  try {
+    const db = await openAudioDb();
+    if (!db) return;
+    await new Promise((resolve) => {
+      const tx = db.transaction('tracks', 'readonly');
+      const req = tx.objectStore('tracks').openCursor();
+      req.onsuccess = (e) => {
+        const cur = e.target.result;
+        if (cur) {
+          state.localAudioKeys.add(cur.value.key);
+          state.localAudioNames[cur.value.key] = cur.value.name || 'audio.mp3';
+          cur.continue();
+        } else resolve();
+      };
+      req.onerror = resolve;
+    });
+  } catch {}
+}
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const res = String(reader.result || '');
+      resolve(res.includes(',') ? res.split(',')[1] : res);
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+function base64ToBlob(b64, mimeType) {
+  const bin = atob(b64);
+  const len = bin.length;
+  const arr = new Uint8Array(len);
+  for (let i = 0; i < len; i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], { type: mimeType || 'audio/mpeg' });
+}
+
+function triggerPickAudio(trackKey) {
+  state.pendingAudioKey = trackKey;
+  const inp = $('audioFilePicker');
+  inp.value = '';
+  inp.click();
+}
+
+function refreshAudioViews() {
+  if (state.selectedUnitNum) renderSbLessonView();
+  renderWbListening();
+}
+
+async function handleAudioFilePicked(file) {
+  const key = state.pendingAudioKey;
+  state.pendingAudioKey = null;
+  if (!file || !key) return;
+
+  const mime = file.type || (file.name.toLowerCase().endsWith('.m4a') ? 'audio/mp4' : file.name.toLowerCase().endsWith('.wav') ? 'audio/wav' : 'audio/mpeg');
+  const prevUrl = state.audioBlobUrls[key];
+  if (prevUrl) { try { URL.revokeObjectURL(prevUrl); } catch {} }
+
+  await audioDbPut(key, file, file.name, mime);
+  state.audioBlobUrls[key] = URL.createObjectURL(file);
+
+  const maxCloudBytes = 12 * 1024 * 1024;
+  if (file.size > maxCloudBytes) {
+    refreshAudioViews();
+    showToast('✅ الصوت شغال محليًا! (الملفات فوق 12 ميجا تشتغل على الجهاز ده بس)');
+    return;
+  }
+
+  state.audioUploading[key] = true;
+  refreshAudioViews();
+  showToast('🎧 الصوت جاهز للتشغيل — جاري مزامنته مع Google Drive...');
+
+  try {
+    const audioBase64 = await fileToBase64(file);
+    const oldMeta = state.hub.textAudio && state.hub.textAudio[key];
+    const res = await apiPost({
+      action: 'app_upload_audio',
+      trackKey: key,
+      fileName: file.name,
+      mimeType: mime,
+      audioBase64,
+      oldFileId: oldMeta && oldMeta.fileId ? oldMeta.fileId : '',
+    });
+    if (!state.hub.textAudio) state.hub.textAudio = {};
+    state.hub.textAudio[key] = {
+      fileId: res.fileId,
+      name: res.name || file.name,
+      mimeType: res.mimeType || mime,
+      size: res.size || file.size,
+      url: res.url || '',
+    };
+    saveHubCloud(true);
+    showToast('☁️ تم رفع الصوت ومزامنته على Google Drive بنجاح!');
+  } catch (err) {
+    showToast('⚠️ الصوت شغال محليًا، لكن تعذّر الرفع لـ Drive: ' + err.message, 4500);
+  } finally {
+    delete state.audioUploading[key];
+    refreshAudioViews();
+  }
+}
+
+async function downloadAudioFromDrive(trackKey, autoPlay = true) {
+  const meta = state.hub.textAudio && state.hub.textAudio[trackKey];
+  if (!meta || !meta.fileId) return;
+  if (state.audioDownloading[trackKey]) return;
+
+  state.audioDownloading[trackKey] = true;
+  refreshAudioViews();
+  try {
+    const url = `${state.apiUrl}?action=app_get_audio&fileId=${encodeURIComponent(meta.fileId)}&secret=${encodeURIComponent(state.pin)}`;
+    const resp = await fetch(url, { redirect: 'follow' });
+    const data = await resp.json();
+    if (!data.ok || !data.base64) throw new Error(data.error || 'تعذّر تحميل الصوت');
+    const blob = base64ToBlob(data.base64, data.mimeType || meta.mimeType || 'audio/mpeg');
+    await audioDbPut(trackKey, blob, data.name || meta.name || 'audio.mp3', data.mimeType || meta.mimeType);
+    if (state.audioBlobUrls[trackKey]) { try { URL.revokeObjectURL(state.audioBlobUrls[trackKey]); } catch {} }
+    state.audioBlobUrls[trackKey] = URL.createObjectURL(blob);
+    delete state.audioDownloading[trackKey];
+    refreshAudioViews();
+    if (autoPlay) {
+      setTimeout(() => {
+        const el = document.querySelector(`audio[data-akey="${CSS.escape(trackKey)}"]`);
+        if (el) el.play().catch(() => {});
+      }, 60);
+    }
+  } catch (err) {
+    delete state.audioDownloading[trackKey];
+    refreshAudioViews();
+    showToast('⚠️ ' + err.message, 4000);
+  }
+}
+
+async function removeAudioForKey(trackKey) {
+  if (!confirm('متأكد إنك عايز تشيل الملف الصوتي ده؟')) return;
+  const meta = state.hub.textAudio && state.hub.textAudio[trackKey];
+  if (state.audioBlobUrls[trackKey]) {
+    try { URL.revokeObjectURL(state.audioBlobUrls[trackKey]); } catch {}
+    delete state.audioBlobUrls[trackKey];
+  }
+  await audioDbDelete(trackKey);
+  if (state.hub.textAudio && state.hub.textAudio[trackKey]) {
+    delete state.hub.textAudio[trackKey];
+    saveHubCloud(true);
+  }
+  if (meta && meta.fileId) {
+    apiPost({ action: 'app_delete_audio', fileId: meta.fileId }).catch(() => {});
+  }
+  refreshAudioViews();
+  showToast('🗑 تم حذف الملف الصوتي');
+}
+
+function hasAudioForKey(trackKey) {
+  return !!((state.hub.textAudio && state.hub.textAudio[trackKey]) || state.localAudioKeys.has(trackKey) || state.audioBlobUrls[trackKey]);
+}
+
+function renderAudioBoxHtml(trackKey) {
+  if (!hasAudioForKey(trackKey)) return '';
+  const meta = (state.hub.textAudio && state.hub.textAudio[trackKey]) || null;
+  const name = (meta && meta.name) || state.localAudioNames[trackKey] || 'audio.mp3';
+  const isUploading = !!state.audioUploading[trackKey];
+  const isDownloading = !!state.audioDownloading[trackKey];
+  const blobUrl = state.audioBlobUrls[trackKey] || '';
+  const isLocal = state.localAudioKeys.has(trackKey);
+
+  const syncPill = isUploading
+    ? '<span class="audio-sync-pill uploading">⏳ جاري الرفع...</span>'
+    : (meta && meta.fileId ? '<span class="audio-sync-pill">☁️ متزامن</span>' : '<span class="audio-sync-pill">📱 محلي</span>');
+
+  let playerHtml = '';
+  if (blobUrl) {
+    playerHtml = `
+      <audio class="audio-el" controls preload="metadata" src="${blobUrl}" data-akey="${escapeHtml(trackKey)}"></audio>
+      <div class="audio-ctrl-bar" data-akey="${escapeHtml(trackKey)}">
+        <button type="button" class="audio-ctl-btn audio-ctl-seek" data-delta="-5">⏪ -5s</button>
+        <button type="button" class="audio-ctl-btn audio-ctl-seek" data-delta="5">+5s ⏩</button>
+        <button type="button" class="audio-ctl-btn audio-ctl-speed" data-spd="0.75">0.75x</button>
+        <button type="button" class="audio-ctl-btn audio-ctl-speed active" data-spd="1">1x</button>
+        <button type="button" class="audio-ctl-btn audio-ctl-speed" data-spd="1.25">1.25x</button>
+        <button type="button" class="audio-ctl-btn audio-ctl-loop">🔁 تكرار</button>
+      </div>`;
+  } else if (isLocal) {
+    playerHtml = `
+      <audio class="audio-el audio-hydrate" controls preload="metadata" data-akey="${escapeHtml(trackKey)}"></audio>
+      <div class="audio-ctrl-bar" data-akey="${escapeHtml(trackKey)}">
+        <button type="button" class="audio-ctl-btn audio-ctl-seek" data-delta="-5">⏪ -5s</button>
+        <button type="button" class="audio-ctl-btn audio-ctl-seek" data-delta="5">+5s ⏩</button>
+        <button type="button" class="audio-ctl-btn audio-ctl-speed" data-spd="0.75">0.75x</button>
+        <button type="button" class="audio-ctl-btn audio-ctl-speed active" data-spd="1">1x</button>
+        <button type="button" class="audio-ctl-btn audio-ctl-speed" data-spd="1.25">1.25x</button>
+        <button type="button" class="audio-ctl-btn audio-ctl-loop">🔁 تكرار</button>
+      </div>`;
+  } else {
+    playerHtml = `
+      <button type="button" class="btn btn-primary btn-sm btn-full btn-audio-fetch" data-akey="${escapeHtml(trackKey)}" ${isDownloading ? 'disabled' : ''}>
+        ${isDownloading ? '⏳ جاري تحميل الملف الصوتي من Google Drive...' : '▶️ تحميل وتشغيل الصوت من Google Drive'}
+      </button>`;
+  }
+
+  return `<div class="audio-box" data-akey="${escapeHtml(trackKey)}">
+    <div class="audio-top">
+      <div class="audio-meta">
+        <span>🎧</span>
+        <span class="audio-name" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
+        ${syncPill}
+      </div>
+      <div class="audio-acts">
+        <button type="button" class="mini-act btn-audio-pick" data-akey="${escapeHtml(trackKey)}" title="تغيير الملف الصوتي">🔄</button>
+        <button type="button" class="btn-del-mini btn-audio-del" data-akey="${escapeHtml(trackKey)}" title="حذف الصوت">🗑</button>
+      </div>
+    </div>
+    ${playerHtml}
+  </div>`;
+}
+
+function bindAudioEvents(container) {
+  container.querySelectorAll('.btn-audio-pick').forEach((btn) => {
+    btn.addEventListener('click', () => triggerPickAudio(btn.dataset.akey));
+  });
+  container.querySelectorAll('.btn-audio-del').forEach((btn) => {
+    btn.addEventListener('click', () => removeAudioForKey(btn.dataset.akey));
+  });
+  container.querySelectorAll('.btn-audio-fetch').forEach((btn) => {
+    btn.addEventListener('click', () => downloadAudioFromDrive(btn.dataset.akey, true));
+  });
+  container.querySelectorAll('audio.audio-hydrate').forEach(async (audioEl) => {
+    const key = audioEl.dataset.akey;
+    if (state.audioBlobUrls[key]) { audioEl.src = state.audioBlobUrls[key]; return; }
+    const rec = await audioDbGet(key);
+    if (rec && rec.blob) {
+      const url = URL.createObjectURL(rec.blob);
+      state.audioBlobUrls[key] = url;
+      audioEl.src = url;
+    }
+  });
+  container.querySelectorAll('.audio-ctrl-bar').forEach((bar) => {
+    const key = bar.dataset.akey;
+    const getAudio = () => bar.closest('.audio-box').querySelector('audio');
+    bar.querySelectorAll('.audio-ctl-seek').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const a = getAudio();
+        if (!a) return;
+        a.currentTime = Math.max(0, Math.min(a.duration || 99999, (a.currentTime || 0) + Number(btn.dataset.delta)));
+      });
+    });
+    bar.querySelectorAll('.audio-ctl-speed').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const a = getAudio();
+        if (!a) return;
+        a.playbackRate = Number(btn.dataset.spd);
+        bar.querySelectorAll('.audio-ctl-speed').forEach((x) => x.classList.toggle('active', x === btn));
+      });
+    });
+    const loopBtn = bar.querySelector('.audio-ctl-loop');
+    if (loopBtn) {
+      loopBtn.addEventListener('click', () => {
+        const a = getAudio();
+        if (!a) return;
+        a.loop = !a.loop;
+        loopBtn.classList.toggle('active', a.loop);
+      });
+    }
+  });
 }
 
 function compressImageToBase64(file) {
@@ -797,16 +1130,21 @@ function renderSbLessonView() {
         </div>`;
     }
 
+    const hasAudio = hasAudioForKey(scKey);
+    const audioBoxHtml = renderAudioBoxHtml(scKey);
+
     return `<div class="text-block ${isBlockHard ? 'flag-hard' : ''}">
       <div class="text-block-head">
         <div class="text-block-title kr-ltr"><span class="mini-tag ${isCustom ? 'custom' : ''}" style="margin-right:5px;">${escapeHtml(lessonTag)}</span>${escapeHtml(t.title)}</div>
         <div class="text-block-acts">
           <span class="kind-pill ${sk}">${kLabel}</span>
+          ${!hasAudio ? `<button type="button" class="mini-act audio-add-btn btn-audio-pick" data-akey="${escapeHtml(scKey)}">🎧 ${sk === 'listening' ? 'أضف MP3' : 'صوت'}</button>` : ''}
           <button type="button" class="mini-act btn-blk-flag" data-bkey="${scKey}">${isBlockHard ? '🔴 صعب' : '⚪ صعب'}</button>
           <button type="button" class="mini-act btn-blk-mode" data-bkey="${scKey}">${isLineMode ? '📄 نص كامل' : '🔀 سطر بسطر'}</button>
           ${isCustom ? `<button type="button" class="btn-del-mini btn-del-ctext" data-cidx="${cIdx}">🗑</button>` : ''}
         </div>
       </div>
+      ${audioBoxHtml}
       ${imgHtml}
       ${bodyHtml}
       ${scenariosHtml}
@@ -864,6 +1202,7 @@ function renderSbLessonView() {
     });
   });
   $('sbTextsBox').querySelectorAll('.sent-kr, .sent-ar, .full-kr-box, .full-ar-box').forEach((el) => el.addEventListener('click', () => el.classList.toggle('revealed')));
+  bindAudioEvents($('sbTextsBox'));
 
   // 3) UNIFIED UNIT GRAMMAR (All grammar points of -1 & -2 + Custom!)
   const unitGrammars = getAllGrammar().filter((g) => String(g.lessonId || '').startsWith(unitNum + '-') || String(g.unitNum || '') === unitNum);
@@ -967,14 +1306,19 @@ function renderWbListening() {
             </div>
           </div>`).join('');
 
+    const hasAudio = hasAudioForKey(wKey);
+    const audioBoxHtml = renderAudioBoxHtml(wKey);
+
     return `<div class="text-block">
       <div class="text-block-head">
         <div class="text-block-title kr-ltr">${escapeHtml(tr.title)}</div>
         <div class="text-block-acts">
           <span class="kind-pill listening">🎧 듣기 지문</span>
+          ${!hasAudio ? `<button type="button" class="mini-act audio-add-btn btn-audio-pick" data-akey="${escapeHtml(wKey)}">🎧 أضف MP3</button>` : ''}
           <button type="button" class="mini-act btn-wb-mode" data-wkey="${wKey}">${isLineMode ? '📄 نص كامل' : '🔀 سطر بسطر'}</button>
         </div>
       </div>
+      ${audioBoxHtml}
       ${bodyHtml}
     </div>`;
   }).join('') || '<div class="panel-card">لا توجد نصوص استماع.</div>';
@@ -986,6 +1330,7 @@ function renderWbListening() {
     });
   });
   $('wbListeningBox').querySelectorAll('.sent-kr, .sent-ar, .full-kr-box, .full-ar-box').forEach((el) => el.addEventListener('click', () => el.classList.toggle('revealed')));
+  bindAudioEvents($('wbListeningBox'));
 }
 
 function getQuestionsForBlock(blockId) {
@@ -2232,11 +2577,13 @@ function bindEvents() {
   const triggerInstall = async () => { if (!state.deferredInstallPrompt) return; state.deferredInstallPrompt.prompt(); await state.deferredInstallPrompt.userChoice; state.deferredInstallPrompt = null; $('installBanner').classList.add('hidden'); };
   $('btnInstallApp').addEventListener('click', triggerInstall);
   $('btnInstallSettings').addEventListener('click', triggerInstall);
+  $('audioFilePicker').addEventListener('change', (e) => handleAudioFilePicked(e.target.files && e.target.files[0]));
 }
 
 async function boot() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
   checkMagicHash();
+  await audioDbLoadAllKeys();
   initWrongChips();
   $('addDate').value = todayKstIso();
   populateSelects();
