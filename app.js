@@ -355,7 +355,7 @@ const UNIT_GRAMMAR_HIGHLIGHTS = {
     { cls: 'ghl-1', label: '12-1 ㅎ 불규칙', re: /((?:빨간|빨개|파란|파래|노란|노래|하얀|하얘|까만|까매|동그란|동그래|어떤|어때|이런|이래|그런|그래|저런|저래)[가-힣]*)/g },
     { cls: 'ghl-2', label: '12-1 -고 있다', re: /([가-힣]+고\s+있[가-힣]+)/g },
     { cls: 'ghl-3', label: '12-2 [명]처럼 / 같이', re: /([가-힣]+(?:처럼|같이)(?=[\s,.?!]|$))/g },
-    { cls: 'ghl-4', label: '12-2 -(으)ㄴ 편이다', re: /([가-힣]+(?:은|ㄴ|는)\s+편[가-힣]+)/g },
+    { cls: 'ghl-4', label: '12-2 -았으면/었으면 좋겠다', re: /([가-힣]+(?:았으면|었으면|했으면|였으면)\s+좋겠[가-힣]*)/g },
   ],
   '13': [
     { cls: 'ghl-1', label: '13-1 [명] 때문에', re: /([가-힣]+\s+때문에)/g },
@@ -366,7 +366,7 @@ const UNIT_GRAMMAR_HIGHLIGHTS = {
   '14': [
     { cls: 'ghl-1', label: '14-1 -(으)ㄴ 덕분에', re: /([가-힣]+(?:은|ㄴ)?\s+덕분에)/g },
     { cls: 'ghl-2', label: '14-1 -게 되다', re: /([가-힣]+게\s+(?:되|됐|돼)[가-힣]*)/g },
-    { cls: 'ghl-3', label: '14-2 -(으)ㄹ 뻔하다', re: /([가-힣]+(?:을|ㄹ)\s+뻔[가-힣]+)/g },
+    { cls: 'ghl-3', label: '14-2 형-게', re: /((?:친절하게|따뜻하게|쉽게|편하게|즐겁게|행복하게|안전하게|깨끗하게|조용하게|빠르게|크게|작게|예쁘게|맛있게|재미있게|열심히|건강하게|자세하게|정확하게|다정하게|반갑게|고맙게|미안하게|밝게|짧게|길게|높게|낮게|넓게|깊게|늦게)[가-힣]*)/g },
     { cls: 'ghl-4', label: '14-2 -(으)ㄴ 적이 있다/없다', re: /([가-힣]+(?:은|ㄴ)\s+적이\s+(?:있|없)[가-힣]+)/g },
   ],
   '15': [
@@ -2922,30 +2922,31 @@ function renderWritingCardsHtml(list, showAllAr = false) {
       ${w.titleAr ? `<div style="font-size:13px; color:var(--teal-dark); font-weight:700; margin-bottom:5px;">${escapeHtml(w.titleAr)}</div>` : ''}
       ${w.promptKr ? `<div class="wb-qkr" style="font-size:13px; white-space:pre-line; margin-bottom:5px;">${escapeHtml(w.promptKr)}</div>` : ''}
       ${(isArOpen && w.promptAr) ? `<div class="wb-prompt" style="margin-bottom:8px;">${escapeHtml(w.promptAr)}</div>` : ''}
+      ${(Array.isArray(w.vocabUsed) && w.vocabUsed.length) ? `<div class="wr-vocab-row"><span class="wr-vocab-lbl">🔤 كلمات الوحدة المستخدمة:</span>${w.vocabUsed.map((v) => `<span class="wr-vocab-chip">${escapeHtml(v)}</span>`).join('')}</div>` : ''}
 
       ${!ov.hideE1 && e1Kr ? `<div class="sp-ans easy" style="margin-top:8px;">
         <div class="sp-ans-head">
-          <span class="sp-ans-lbl">🟢 نموذج 1 (برجرافين — بلغة بسيطة وقواعد 2B)</span>
+          <span class="sp-ans-lbl">🟢 نموذج 1 (سهل للحفظ — برجرافين بكلمات وقواعد 2B)</span>
           <div class="sp-ans-acts">
             <button type="button" class="mini-act btn-wr-edit" data-which="e1">✏️ تعديل</button>
             <button type="button" class="mini-act btn-wr-hide" data-which="e1">🗑 شيل</button>
           </div>
         </div>
         <div class="wr-idea-sub">💡 ${escapeHtml(e1Title)}</div>
-        <div class="wr-essay-kr">${escapeHtml(e1Kr)}</div>
+        <div class="wr-essay-kr">${highlightUnitGrammar(escapeHtml(e1Kr), w.unitNum)}</div>
         ${(isArOpen && e1Ar) ? `<div class="wr-essay-ar">${escapeHtml(e1Ar)}</div>` : ''}
       </div>` : (ov.hideE1 ? `<button type="button" class="btn btn-sm btn-wr-restore" data-which="e1" style="margin:6px 0;">↩️ استرجاع نموذج 1</button>` : '')}
 
       ${!ov.hideE2 && e2Kr ? `<div class="sp-ans adv">
         <div class="sp-ans-head">
-          <span class="sp-ans-lbl">🔵 نموذج 2 (فكرة مختلفة — برجرافين بقواعد 2B)</span>
+          <span class="sp-ans-lbl">🔵 نموذج 2 (فكرة تانية سهلة — برجرافين بكلمات وقواعد 2B)</span>
           <div class="sp-ans-acts">
             <button type="button" class="mini-act btn-wr-edit" data-which="e2">✏️ تعديل</button>
             <button type="button" class="mini-act btn-wr-hide" data-which="e2">🗑 شيل</button>
           </div>
         </div>
         <div class="wr-idea-sub">💡 ${escapeHtml(e2Title)}</div>
-        <div class="wr-essay-kr">${escapeHtml(e2Kr)}</div>
+        <div class="wr-essay-kr">${highlightUnitGrammar(escapeHtml(e2Kr), w.unitNum)}</div>
         ${(isArOpen && e2Ar) ? `<div class="wr-essay-ar">${escapeHtml(e2Ar)}</div>` : ''}
       </div>` : (ov.hideE2 ? `<button type="button" class="btn btn-sm btn-wr-restore" data-which="e2" style="margin-bottom:6px;">↩️ استرجاع نموذج 2</button>` : '')}
 
@@ -3756,9 +3757,102 @@ function saveUAddManual() {
   showToast('✅ تم الحفظ والمزامنة مع Google Drive!');
 }
 
-// ==================== NAVIGATION & EVENTS ====================
+// ==================== NAVIGATION, PHONE BACK-BUTTON HISTORY & EVENTS ====================
 
-function switchTab(tab) {
+const navTabHistory = [];
+let _lastExitBackAt = 0;
+
+function initPhoneBackGuard() {
+  if (!window.history || !history.pushState) return;
+  try {
+    history.replaceState({ kdGuard: 'exit' }, '', window.location.href);
+    history.pushState({ kdGuard: 'app' }, '', window.location.href);
+  } catch {}
+  window.addEventListener('popstate', () => {
+    const keepInApp = () => {
+      try { history.pushState({ kdGuard: 'app' }, '', window.location.href); } catch {}
+    };
+
+    // 1. Close any open modal first (Lightbox -> Writing Edit -> Universal Add)
+    if ($('imgLightbox') && !$('imgLightbox').classList.contains('hidden')) {
+      $('imgLightbox').classList.add('hidden');
+      keepInApp();
+      return;
+    }
+    if ($('writingEditModal') && !$('writingEditModal').classList.contains('hidden')) {
+      $('writingEditModal').classList.add('hidden');
+      keepInApp();
+      return;
+    }
+    if ($('uAddModal') && !$('uAddModal').classList.contains('hidden')) {
+      closeUniversalAdd();
+      keepInApp();
+      return;
+    }
+
+    // 2. Step back out of nested sub-views inside the current tab
+    if (state.activeTab === 'lessons' && $('sbLessonView') && !$('sbLessonView').classList.contains('hidden')) {
+      state.selectedUnitNum = null;
+      $('sbLessonView').classList.add('hidden');
+      $('sbIndexView').classList.remove('hidden');
+      window.scrollTo({ top: 0 });
+      keepInApp();
+      return;
+    }
+    if (state.activeTab === 'dictation' && (
+      ($('viewDetail') && !$('viewDetail').classList.contains('hidden')) ||
+      ($('viewAddDictation') && !$('viewAddDictation').classList.contains('hidden'))
+    )) {
+      $('viewDetail').classList.add('hidden');
+      $('viewAddDictation').classList.add('hidden');
+      $('viewDictation').classList.remove('hidden');
+      window.scrollTo({ top: 0 });
+      keepInApp();
+      return;
+    }
+    if (state.activeTab === 'workbook' && (
+      ($('quizRunnerView') && !$('quizRunnerView').classList.contains('hidden')) ||
+      ($('quizResultView') && !$('quizResultView').classList.contains('hidden'))
+    )) {
+      $('quizRunnerView').classList.add('hidden');
+      $('quizResultView').classList.add('hidden');
+      $('quizSetupView').classList.remove('hidden');
+      window.scrollTo({ top: 0 });
+      keepInApp();
+      return;
+    }
+
+    // 3. Return to previous tab in history stack
+    if (navTabHistory.length > 0) {
+      const prevTab = navTabHistory.pop();
+      switchTab(prevTab, true);
+      keepInApp();
+      return;
+    }
+    if (state.activeTab !== 'dictation') {
+      switchTab('dictation', true);
+      keepInApp();
+      return;
+    }
+
+    // 4. Already at Home root: Double-back-to-exit guard so accidental swipes NEVER exit the app!
+    const now = Date.now();
+    if (now - _lastExitBackAt < 2200) {
+      return; // Allow natural browser/PWA exit on 2nd quick back press
+    }
+    _lastExitBackAt = now;
+    keepInApp();
+    showToast('⬅️ اضغط رجوع مرة تانية للخروج من التطبيق', 2100);
+  });
+}
+
+function switchTab(tab, fromBack = false) {
+  if (!fromBack && state.activeTab && state.activeTab !== tab) {
+    if (navTabHistory[navTabHistory.length - 1] !== state.activeTab) {
+      navTabHistory.push(state.activeTab);
+      if (navTabHistory.length > 20) navTabHistory.shift();
+    }
+  }
   state.activeTab = tab;
   ['viewDictation', 'viewDetail', 'viewAddDictation', 'viewLessonsBook', 'viewWorkbook', 'viewSpeaking', 'viewGrammar', 'viewWriting', 'viewPronunciation', 'viewReviewBank', 'viewSettings']
     .forEach((id) => $(id).classList.add('hidden'));
@@ -4174,6 +4268,7 @@ function bindEvents() {
 async function boot() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
   checkMagicHash();
+  initPhoneBackGuard();
   await audioDbLoadAllKeys();
   initWrongChips();
   $('addDate').value = todayKstIso();
