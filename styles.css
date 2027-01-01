@@ -601,3 +601,101 @@ html, body {
 .spinner { width: 30px; height: 30px; border: 3.5px solid #d5e7e4; border-top-color: var(--teal); border-radius: 50%; animation: spin 0.75s linear infinite; margin: 0 auto 8px; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .edit-hint { background: var(--teal-soft); color: var(--teal-dark); padding: 7px 10px; border-radius: 10px; font-size: 12px; font-weight: 700; margin-bottom: 9px; line-height: 1.5; }
+
+/* Unified Unit Card & Lesson Mini Tags */
+.unit-card {
+  background: var(--card);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+  padding: 13px 14px;
+  margin-bottom: 9px;
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.1s;
+}
+.unit-card:active { transform: scale(0.99); border-color: var(--teal); }
+.unit-card-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 6px; }
+.unit-card-title { font-family: "Noto Sans KR", sans-serif; font-size: 16px; font-weight: 800; color: var(--teal-dark); direction: ltr; text-align: left; }
+.unit-card-lessons { font-family: "Noto Sans KR", sans-serif; font-size: 12.5px; color: var(--text); direction: ltr; text-align: left; line-height: 1.55; background: #f6faf9; border-radius: 9px; padding: 7px 10px; margin-bottom: 7px; border: 1px solid #e6efed; }
+.unit-card-meta { font-size: 11.5px; color: var(--muted); font-weight: 700; display: flex; flex-wrap: wrap; gap: 6px; }
+.mini-tag { display: inline-block; font-size: 10.5px; font-weight: 800; padding: 1px 6px; border-radius: 5px; background: #e8f1ef; color: var(--teal-dark); direction: ltr; }
+.mini-tag.custom { background: var(--amber-soft); color: #8c5500; }
+.vocab-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; gap: 6px; }
+.btn-del-mini { border: none; background: var(--red-soft); color: var(--red); border-radius: 6px; padding: 2px 6px; font-size: 11px; font-weight: 700; cursor: pointer; font-family: inherit; }
+
+/* Section Quick Add Bar */
+.section-add-btn {
+  width: 100%;
+  margin-bottom: 10px;
+  background: linear-gradient(135deg, #0f6d63, #0b5a52);
+  color: #fff;
+  border: none;
+  border-radius: 12px;
+  padding: 10px 14px;
+  font-size: 13.5px;
+  font-weight: 800;
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-shadow: 0 3px 10px rgba(15,109,99,0.18);
+}
+.section-add-btn:active { transform: scale(0.99); }
+
+/* Universal Add Modal (Manual + Mobile Camera OCR) */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  background: rgba(12, 26, 24, 0.65);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+}
+@media (min-width: 600px) {
+  .modal-backdrop { align-items: center; padding: 16px; }
+}
+.modal-sheet {
+  width: 100%;
+  max-width: 540px;
+  max-height: 90dvh;
+  overflow-y: auto;
+  background: #fff;
+  border-radius: 20px 20px 0 0;
+  padding: 16px 15px calc(18px + var(--safe-bottom));
+  box-shadow: 0 -8px 32px rgba(0,0,0,0.22);
+}
+@media (min-width: 600px) {
+  .modal-sheet { border-radius: 18px; padding: 18px; }
+}
+.modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 10px;
+  margin-bottom: 11px;
+  border-bottom: 1px solid var(--border);
+}
+.modal-head h2 { margin: 0; font-size: 15.5px; color: var(--teal-dark); }
+.cam-btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.cam-pick-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 14px 8px;
+  border-radius: 12px;
+  border: 2px dashed #9fc4be;
+  background: #f4fbfa;
+  color: var(--teal-dark);
+  font-family: inherit;
+  font-weight: 800;
+  font-size: 13px;
+  cursor: pointer;
+}
+.cam-pick-btn .ico { font-size: 24px; line-height: 1; }
+.cam-pick-btn.primary { border-style: solid; border-color: var(--teal); background: var(--teal-soft); }

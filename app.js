@@ -23,12 +23,17 @@ const EMPTY_HUB = {
   grammarStatus: {},
   grammarNotes: {},
   lessonTexts: {},
-  vocabFlags: {},       // "10-1::설명하다" -> "hard" | "ok"
+  vocabFlags: {},       // "10-1::설명하다" or "u10::custom::단어" -> "hard" | "ok"
   textLineFlags: {},    // "10-1::0::2" -> "hard" | "review" | "ok"
   textBlockFlags: {},   // "10-2::0" -> "hard" | ""
   wbFlags: {},          // "wb_10-1_1" -> "hard"
   speakingFlags: {},    // "sp_..." -> "hard"
   speakingOverrides: {},// "sp_..." -> { easyKr?, easyAr?, hideEasy?, advKr?, advAr?, hideAdv?, customAnswers?: [{kr, ar}] }
+  customVocab: {},      // { "10": [{ id, kr, ar }] }
+  customTexts: {},      // { "10": [{ id, title, skill, lines: [{ speaker, kr, ar }] }] }
+  customGrammar: [],    // [{ id, unitNum, lessonId, reviewId, pattern, title, explainAr, forms, examples, tipAr, isCustom: true }]
+  customSpeaking: [],   // [{ id, unitNum, lessonId, reviewId, source, grammar, qKr, qAr, easyKr, easyAr, advKr, advAr, isCustom: true }]
+  customWbExercises: {},// { "10": [{ id, section, promptAr, qKr, answer, explainAr, isCustom: true }] }
   customQuestions: [],
   phrases: [],
   quizHistory: [],
@@ -53,12 +58,15 @@ const state = {
   pickedImageBase64: '',
   wrongChipSet: new Set(),
   draftLesson: null,
-  // Student's Book Lessons
-  selectedSbCode: null,
+  // Student's Book Unified Units (9 Units: 10..18)
+  selectedUnitNum: null,
   activeSbSub: 'vocab',
+  sbVocabFilter: 'all',
   sbSkillFilter: 'all',
   activeScenarios: {},  // "10-1::0" -> -1 (Original) | 0 | 1 | 2
   lineByLineBlocks: {}, // "10-2::0" or "wb::rev4::0" -> true for line-by-line mode (default false = Full-Flow!)
+  // Universal Add Modal (Camera + Manual across all sections)
+  uAdd: { section: 'vocab', mode: 'cam', imageBase64: '' },
   // Workbook
   activeWbSub: 'exercises',
   wbListenRev: 'rev4',
@@ -68,7 +76,7 @@ const state = {
   activeQuiz: null,
   // Speaking
   speakingFilter: 'all',
-  speakingLessonFilter: 'all',
+  speakingLessonFilter: 'all', // now holds 'all' or unitNum ('10'..'18')
   speakingHideAns: false,
   // Grammar
   grammarFilter: 'all',
@@ -80,6 +88,54 @@ const state = {
 
 const $ = (id) => document.getElementById(id);
 const BOOKS = () => window.SNU2B_BOOKS || { studentBook: {}, workbookLessons: {}, reviewListening: {}, reviewQuestions: [], speakingBank: [] };
+
+function getUnitsList() {
+  const map = {};
+  Object.keys(state.curriculum).forEach((code) => {
+    const uNum = String(code).split('-')[0];
+    const info = state.curriculum[code];
+    if (!map[uNum]) {
+      const n = Number(uNum);
+      const reviewId = n <= 12 ? 'rev4' : n <= 15 ? 'rev5' : 'rev6';
+      map[uNum] = { unitNum: uNum, title: info.unit, codes: [], lessons: [], reviewId };
+    }
+    map[uNum].codes.push(code);
+    map[uNum].lessons.push({ code, title: info.lesson });
+  });
+  return Object.keys(map).sort((a, b) => Number(a) - Number(b)).map((k) => map[k]);
+}
+
+function getUnitInfo(unitNum) {
+  const list = getUnitsList();
+  return list.find((u) => u.unitNum === String(unitNum)) || list[0];
+}
+
+function getTextSkill(t) {
+  if (!t) return 'speaking';
+  if (String(t.title || '').trim().startsWith('발음')) return 'culture';
+  return t.skill || (t.kind === 'dialogue' ? 'speaking' : t.kind || 'speaking');
+}
+
+function getAllGrammar() {
+  return [...(state.hub.customGrammar || []), ...(window.SNU2B_DATA.grammar || [])];
+}
+
+function getAllSpeaking() {
+  return [...(state.hub.customSpeaking || []), ...(BOOKS().speakingBank || [])];
+}
+
+function getUnitWorkbookExercises(unitNum) {
+  const u = getUnitInfo(unitNum);
+  const wbMap = BOOKS().workbookLessons || {};
+  const list = [];
+  const custom = (state.hub.customWbExercises && state.hub.customWbExercises[u.unitNum]) || [];
+  custom.forEach((ex) => list.push({ ...ex, lessonTag: '⭐ إضافتك', unitNum: u.unitNum, isCustom: true }));
+  u.codes.forEach((code) => {
+    const exs = (wbMap[code] && wbMap[code].exercises) || [];
+    exs.forEach((ex) => list.push({ ...ex, lessonTag: code }));
+  });
+  return list;
+}
 
 function showToast(msg, ms = 3200) {
   const el = $('toast');
@@ -248,10 +304,20 @@ function checkMagicHash() {
 
 function populateSelects() {
   const keys = Object.keys(state.curriculum);
-  const opts = keys.map((k) => `<option value="${k}">${escapeHtml(state.curriculum[k].lesson)}</option>`).join('');
-  $('addLessonCode').innerHTML = opts;
-  $('wbLessonSelect').innerHTML = opts;
-  $('speakingLessonFilter').innerHTML = `<option value="all">كل الدروس (18 درس + المراجعات)</option>` + opts;
+  const lessonOpts = keys.map((k) => `<option value="${k}">${escapeHtml(state.curriculum[k].lesson)}</option>`).join('');
+  $('addLessonCode').innerHTML = lessonOpts;
+
+  const units = getUnitsList();
+  const unitOpts = units.map((u) => `<option value="${u.unitNum}">${escapeHtml(u.title)} (${u.codes.join(' + ')})</option>`).join('');
+  const prevWb = $('wbLessonSelect').value;
+  $('wbLessonSelect').innerHTML = unitOpts;
+  if (prevWb && units.some((u) => u.unitNum === prevWb)) $('wbLessonSelect').value = prevWb;
+
+  $('uAddUnitSelect').innerHTML = unitOpts;
+  $('speakingLessonFilter').innerHTML = `<option value="all">كل الوحدات (10–18 + المراجعات)</option>` + unitOpts;
+  if (state.speakingLessonFilter && state.speakingLessonFilter !== 'all') {
+    $('speakingLessonFilter').value = state.speakingLessonFilter;
+  }
 
   if (state.lessons.length) {
     const m = (state.lessons[0].lesson || '').match(/^([0-9]+-[0-9]+)/);
@@ -264,7 +330,7 @@ function populateSelects() {
 function renderAll() {
   renderDictationTab();
   renderSbDirectory();
-  if (state.selectedSbCode) renderSbLessonView();
+  if (state.selectedUnitNum) renderSbLessonView();
   renderWbExercises();
   renderWbListening();
   renderQuizSetup();
@@ -417,59 +483,81 @@ function renderDraftPreview() {
   $('ocrPreviewBox').classList.remove('hidden');
 }
 
-// ==================== TAB 2: STUDENT'S BOOK LESSONS (ALL 18!) ====================
+// ==================== TAB 2: STUDENT'S BOOK UNIFIED UNITS (ALL 9 UNITS — 4 SKILLS IN EACH!) ====================
 
 function renderSbDirectory() {
   const sb = BOOKS().studentBook || {};
   const q = ($('sbSearch').value || '').trim().toLowerCase();
-  const keys = Object.keys(state.curriculum);
-  const byUnit = {};
+  const units = getUnitsList();
+  const allGram = getAllGrammar();
 
-  keys.forEach((code) => {
-    const info = state.curriculum[code];
-    const data = sb[code] || { vocab: [], texts: [] };
+  const revLabels = {
+    rev4: '📚 복습 4 — الوحدات 10 إلى 12',
+    rev5: '📚 복습 5 — الوحدات 13 إلى 15',
+    rev6: '📚 복습 6 — الوحدات 16 إلى 18',
+  };
+
+  const byRev = { rev4: [], rev5: [], rev6: [] };
+  units.forEach((u) => {
+    const customV = (state.hub.customVocab && state.hub.customVocab[u.unitNum]) || [];
+    const customT = (state.hub.customTexts && state.hub.customTexts[u.unitNum]) || [];
+    const allVocab = [...customV];
+    const allTexts = [...customT];
+    u.codes.forEach((code) => {
+      const d = sb[code] || { vocab: [], texts: [] };
+      (d.vocab || []).forEach((v) => allVocab.push(v));
+      (d.texts || []).forEach((t) => allTexts.push(t));
+    });
+
     if (q) {
       const hay = [
-        code, info.unit, info.lesson,
-        ...(data.vocab || []).map((v) => v.kr + ' ' + v.ar),
-        ...(data.texts || []).flatMap((t) => (t.lines || []).map((l) => l.kr + ' ' + l.ar)),
+        u.unitNum, u.title,
+        ...u.lessons.map((l) => l.title),
+        ...allVocab.map((v) => v.kr + ' ' + v.ar),
+        ...allTexts.flatMap((t) => [t.title || '', ...(t.lines || []).map((l) => l.kr + ' ' + l.ar)]),
       ].join(' ').toLowerCase();
       if (!hay.includes(q)) return;
     }
-    if (!byUnit[info.unit]) byUnit[info.unit] = [];
-    byUnit[info.unit].push({ code, info, data });
+
+    const gCnt = allGram.filter((g) => String(g.lessonId || '').startsWith(u.unitNum + '-') || String(g.unitNum || '') === u.unitNum).length;
+    const wbCnt = getUnitWorkbookExercises(u.unitNum).length;
+    byRev[u.reviewId].push({ u, vCnt: allVocab.length, tCnt: allTexts.length, gCnt, wbCnt });
   });
 
-  const html = Object.keys(byUnit).map((unit) => {
-    const cards = byUnit[unit].map(({ code, info, data }) => {
-      const vCnt = (data.vocab || []).length;
-      const tCnt = (data.texts || []).length;
-      const gCnt = window.SNU2B_DATA.grammar.filter((g) => g.lessonId === code).length;
-      const skillHint = code.endsWith('-2')
-        ? '📰 قراءة (읽기 1&2) • ✍️ كتابة • 🇰🇷 ثقافة'
-        : '💬 محادثة • 🎧 استماع';
-      return `<div class="lesson-card" data-sbcode="${code}">
-        <div style="min-width:0;">
-          <div class="lesson-title">${escapeHtml(info.lesson)}</div>
-          <div class="lesson-sub">🔤 ${vCnt} كلمة • 📜 ${tCnt} نصوص • 📐 ${gCnt} قواعد</div>
-          <div class="lesson-sub" style="color:var(--teal); font-weight:700; margin-top:2px;">${skillHint}</div>
+  const html = ['rev4', 'rev5', 'rev6'].map((rk) => {
+    const arr = byRev[rk];
+    if (!arr.length) return '';
+    const cards = arr.map(({ u, vCnt, tCnt, gCnt, wbCnt }) => `
+      <div class="unit-card" data-unitnum="${u.unitNum}">
+        <div class="unit-card-top">
+          <div class="unit-card-title">${escapeHtml(u.title)}</div>
+          <div class="score-badge">${u.unitNum}단원</div>
         </div>
-        <div class="score-badge">${code}</div>
-      </div>`;
-    }).join('');
-    return `<div class="unit-header">${escapeHtml(unit)}</div>${cards}`;
+        <div class="unit-card-lessons">
+          ${u.lessons.map((l) => `<div>• ${escapeHtml(l.title)}</div>`).join('')}
+        </div>
+        <div class="unit-card-meta">
+          <span>🔤 ${vCnt} كلمة</span>
+          <span>• 📜 ${tCnt} نصوص (💬🎧📰✍️🇰🇷)</span>
+          <span>• 📐 ${gCnt} قواعد</span>
+          <span>• 📘 ${wbCnt} تمرين</span>
+        </div>
+      </div>`).join('');
+    return `<div class="unit-header">${revLabels[rk]}</div>${cards}`;
   }).join('');
 
   $('sbDirectory').innerHTML = html || '<div class="panel-card" style="text-align:center; color:var(--muted);">مفيش نتائج مطابقة</div>';
-  $('sbDirectory').querySelectorAll('.lesson-card').forEach((card) => {
-    card.addEventListener('click', () => openSbLesson(card.dataset.sbcode));
+  $('sbDirectory').querySelectorAll('.unit-card').forEach((card) => {
+    card.addEventListener('click', () => openSbUnit(card.dataset.unitnum));
   });
 }
 
-function openSbLesson(code) {
-  state.selectedSbCode = code;
+function openSbUnit(unitNum) {
+  state.selectedUnitNum = String(unitNum);
   state.activeSbSub = 'vocab';
+  state.sbVocabFilter = 'all';
   state.sbSkillFilter = 'all';
+  $('sbVocabFilterChips').querySelectorAll('.filter-chip').forEach((x) => x.classList.toggle('active', x.dataset.vf === 'all'));
   $('sbSkillChips').querySelectorAll('.filter-chip').forEach((x) => x.classList.toggle('active', x.dataset.sk === 'all'));
   $('sbIndexView').classList.add('hidden');
   $('sbLessonView').classList.remove('hidden');
@@ -488,41 +576,90 @@ function switchSbSub(sub) {
 }
 
 function renderSbLessonView() {
-  const code = state.selectedSbCode;
-  if (!code) return;
-  const info = state.curriculum[code] || { unit: '', lesson: code };
-  const sbData = (BOOKS().studentBook && BOOKS().studentBook[code]) || { vocab: [], texts: [] };
+  const unitNum = state.selectedUnitNum;
+  if (!unitNum) return;
+  const u = getUnitInfo(unitNum);
+  const sb = BOOKS().studentBook || {};
 
   $('sbLessonHeader').innerHTML = `
-    <div class="kr-ltr" style="font-size:12px; color:var(--muted); font-weight:700;">${escapeHtml(info.unit)}</div>
-    <div class="kr-ltr" style="font-family:'Noto Sans KR',sans-serif; font-size:15.5px; font-weight:800; margin-top:2px;">${escapeHtml(info.lesson)}</div>
+    <div class="kr-ltr" style="font-family:'Noto Sans KR',sans-serif; font-size:16.5px; font-weight:800; color:var(--teal-dark);">${escapeHtml(u.title)}</div>
+    <div class="kr-ltr" style="font-family:'Noto Sans KR',sans-serif; font-size:12.5px; color:var(--muted); margin-top:4px; line-height:1.55;">
+      ${u.lessons.map((l) => `<div>• ${escapeHtml(l.title)}</div>`).join('')}
+    </div>
   `;
 
-  // 1) VOCAB IMAGES + VOCAB GRID
-  const vImgs = sbData.vocabImgs || [];
-  $('sbVocabImgs').innerHTML = vImgs.map((src, idx) => `
-    <div class="book-img-thumb" data-zoom="${escapeHtml(src)}">
-      <img src="./${escapeHtml(src)}" loading="lazy" alt="صفحة الكلمات ${idx + 1}" />
-      <div class="book-img-cap">🔍 صورة الكلمات ${idx + 1}</div>
+  // Update -1 / -2 vocab filter labels dynamically (e.g. 10-1 / 10-2)
+  const chip1 = $('sbVocabFilterChips').querySelector('[data-vf="1"]');
+  const chip2 = $('sbVocabFilterChips').querySelector('[data-vf="2"]');
+  if (chip1) chip1.textContent = `${unitNum}-1`;
+  if (chip2) chip2.textContent = `${unitNum}-2`;
+
+  // 1) UNIFIED VOCAB IMAGES + VOCAB GRID (-1 + -2 + Custom User Vocab!)
+  const vImgs = [];
+  u.codes.forEach((code) => {
+    ((sb[code] && sb[code].vocabImgs) || []).forEach((src) => vImgs.push({ src, code }));
+  });
+  $('sbVocabImgs').innerHTML = vImgs.map((it, idx) => `
+    <div class="book-img-thumb" data-zoom="${escapeHtml(it.src)}">
+      <img src="./${escapeHtml(it.src)}" loading="lazy" alt="كلمات ${escapeHtml(it.code)} (${idx + 1})" />
+      <div class="book-img-cap">🔍 كلمات ${escapeHtml(it.code)}</div>
     </div>`).join('');
   $('sbVocabImgs').querySelectorAll('.book-img-thumb').forEach((el) => el.addEventListener('click', () => openLightbox('./' + el.dataset.zoom)));
 
   const vFlags = state.hub.vocabFlags || {};
-  $('sbVocabGrid').innerHTML = (sbData.vocab || []).map((v) => {
-    const key = `${code}::${v.kr}`;
-    const fl = vFlags[key] || '';
+  const vocabAll = [];
+  const customV = (state.hub.customVocab && state.hub.customVocab[unitNum]) || [];
+  customV.forEach((v, cIdx) => {
+    vocabAll.push({ kr: v.kr, ar: v.ar, tag: '⭐ إضافتك', key: `u${unitNum}::custom::${v.kr}`, part: 'custom', cIdx, isCustom: true });
+  });
+  u.codes.forEach((code) => {
+    const part = code.endsWith('-1') ? '1' : '2';
+    ((sb[code] && sb[code].vocab) || []).forEach((v) => {
+      vocabAll.push({ kr: v.kr, ar: v.ar, tag: code, key: `${code}::${v.kr}`, part, isCustom: false });
+    });
+  });
+
+  const vf = state.sbVocabFilter;
+  const visibleVocab = vocabAll.filter((v) => {
+    if (vf === 'all') return true;
+    if (vf === 'hard') return vFlags[v.key] === 'hard';
+    return v.part === vf;
+  });
+
+  $('sbVocabGrid').innerHTML = visibleVocab.length ? visibleVocab.map((v) => {
+    const fl = vFlags[v.key] || '';
     const dot = fl === 'hard' ? '🔴' : fl === 'ok' ? '🟢' : '⚪';
-    return `<div class="vocab-card ${fl ? 'flag-' + fl : ''}" data-vkey="${escapeHtml(key)}">
+    return `<div class="vocab-card ${fl ? 'flag-' + fl : ''}" data-vkey="${escapeHtml(v.key)}">
       <div class="vocab-top">
         <div class="vocab-kr">${escapeHtml(v.kr)}</div>
         <span class="vocab-dot">${dot}</span>
       </div>
       <div class="vocab-ar">${escapeHtml(v.ar)}</div>
+      <div class="vocab-foot">
+        <span class="mini-tag ${v.isCustom ? 'custom' : ''}">${escapeHtml(v.tag)}</span>
+        ${v.isCustom ? `<button type="button" class="btn-del-mini btn-del-cvocab" data-cidx="${v.cIdx}">🗑</button>` : ''}
+      </div>
     </div>`;
-  }).join('') || '<div class="panel-card">لا توجد كلمات مسجلة.</div>';
+  }).join('') : '<div class="panel-card" style="grid-column:1/-1; text-align:center; color:var(--muted);">مفيش كلمات في الفلتر ده — تقدر تضيف كلماتك بالزرار فوق!</div>';
+
+  $('sbVocabGrid').querySelectorAll('.btn-del-cvocab').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const idx = Number(btn.dataset.cidx);
+      if (state.hub.customVocab && state.hub.customVocab[unitNum]) {
+        state.hub.customVocab[unitNum].splice(idx, 1);
+        saveHubCloud(true);
+        renderSbLessonView();
+        renderSbDirectory();
+        renderReviewBank();
+        showToast('🗑 تم حذف الكلمة');
+      }
+    });
+  });
 
   $('sbVocabGrid').querySelectorAll('.vocab-card').forEach((card) => {
     card.addEventListener('click', (e) => {
+      if (e.target.closest('.btn-del-cvocab')) return;
       if (e.target.classList.contains('vocab-kr') && $('sbVocabGrid').classList.contains('hide-kr')) {
         e.target.classList.toggle('revealed'); return;
       }
@@ -539,38 +676,56 @@ function renderSbLessonView() {
     });
   });
 
-  // 2) TEXTS, DIALOGUES, 3-SCENARIO COLOR TABLES, READING, WRITING, LISTENING, CULTURE
+  // 2) UNIFIED TEXTS ACROSS ALL 4 SKILLS (-1 + -2 + Custom User Texts + Legacy lessonTexts!)
   const lineFlags = state.hub.textLineFlags || {};
   const blockFlags = state.hub.textBlockFlags || {};
-  const texts = [...(sbData.texts || [])];
-  const customLines = (state.hub.lessonTexts && state.hub.lessonTexts[code] && state.hub.lessonTexts[code].lines) || [];
-  if (customLines.length) {
-    texts.push({ title: 'إضافاتك الشخصية للدرس', skill: 'custom', kind: 'custom', lines: customLines });
-  }
+  const allTexts = [];
 
-  const skf = state.sbSkillFilter;
-  const visibleTexts = texts.map((t, origIdx) => ({ t, origIdx })).filter(({ t }) => {
-    if (skf === 'all') return true;
-    const sk = t.skill || (t.kind === 'dialogue' ? 'speaking' : t.kind);
-    return sk === skf;
+  // Custom added texts (manual or camera OCR) shown cleanly at top when added
+  const customTexts = (state.hub.customTexts && state.hub.customTexts[unitNum]) || [];
+  customTexts.forEach((ct, cIdx) => {
+    allTexts.push({
+      t: ct,
+      scKey: `u${unitNum}::ct::${ct.id || cIdx}`,
+      lessonTag: '⭐ إضافتك',
+      isCustom: true,
+      cIdx,
+    });
   });
 
-  const sibCode = code.endsWith('-1') ? code.replace(/-1$/, '-2') : code.endsWith('-2') ? code.replace(/-2$/, '-1') : '';
-  const sibEmptyHtml = sibCode && state.curriculum[sibCode]
-    ? `<div class="panel-card" style="text-align:center;">
-        <div style="font-size:13.5px; color:var(--muted); margin-bottom:10px; line-height:1.6;">
-          ${code.endsWith('-1')
-            ? `نصوص القراءة (읽기 1&amp;2) والكتابة والثقافة في الوحدة دي موجودة في الدرس <strong>${sibCode}</strong>!`
-            : `نصوص المحادثة والاستماع الأساسية في الوحدة دي موجودة في الدرس <strong>${sibCode}</strong>!`}
-        </div>
-        <button type="button" class="btn btn-primary btn-jump-sibling" data-sib="${sibCode}" data-sk="${skf}">➡️ افتح الدرس ${sibCode} على طول</button>
-      </div>`
-    : '<div class="panel-card" style="text-align:center; color:var(--muted);">مفيش نصوص في المهارة دي جوه الدرس ده.</div>';
+  // Built-in Student's Book texts from BOTH -1 and -2
+  u.codes.forEach((code) => {
+    const sbData = sb[code] || { texts: [] };
+    (sbData.texts || []).forEach((t, origIdx) => {
+      allTexts.push({
+        t,
+        scKey: `${code}::${origIdx}`,
+        lessonTag: code,
+        isCustom: false,
+      });
+    });
+    // Legacy user lines if any were saved before v6
+    const legacyLines = (state.hub.lessonTexts && state.hub.lessonTexts[code] && state.hub.lessonTexts[code].lines) || [];
+    if (legacyLines.length) {
+      allTexts.push({
+        t: { title: `إضافاتك السابقة (${code})`, skill: 'custom', kind: 'custom', lines: legacyLines },
+        scKey: `${code}::legacy`,
+        lessonTag: '⭐ إضافتك',
+        isCustom: false,
+      });
+    }
+  });
 
-  $('sbTextsBox').innerHTML = visibleTexts.length ? visibleTexts.map(({ t, origIdx }) => {
-    const sk = t.skill || (t.kind === 'dialogue' ? 'speaking' : t.kind || 'speaking');
-    const kLabel = sk === 'listening' ? '🎧 استماع' : sk === 'reading' ? '📰 قراءة' : sk === 'writing' ? '✍️ كتابة' : sk === 'culture' ? '🇰🇷 ثقافة ونطق' : sk === 'custom' ? '⭐ إضافاتك' : '💬 محادثة';
-    const scKey = `${code}::${origIdx}`;
+  const skf = state.sbSkillFilter;
+  const visibleTexts = allTexts.filter(({ t, isCustom }) => {
+    if (skf === 'all') return true;
+    if (skf === 'custom') return isCustom || getTextSkill(t) === 'custom';
+    return getTextSkill(t) === skf;
+  });
+
+  $('sbTextsBox').innerHTML = visibleTexts.length ? visibleTexts.map(({ t, scKey, lessonTag, isCustom, cIdx }) => {
+    const sk = getTextSkill(t);
+    const kLabel = sk === 'listening' ? '🎧 استماع' : sk === 'reading' ? '📰 قراءة' : sk === 'writing' ? '✍️ كتابة' : sk === 'culture' ? '🇰🇷 ثقافة ونطق' : sk === 'custom' ? '⭐ إضافتك' : '💬 محادثة';
     const hasScenarios = Array.isArray(t.scenarios) && t.scenarios.length > 0;
     const activeScIdx = hasScenarios && state.activeScenarios[scKey] !== undefined ? state.activeScenarios[scKey] : -1;
     const activeScObj = activeScIdx >= 0 ? t.scenarios[activeScIdx] : null;
@@ -600,7 +755,7 @@ function renderSbLessonView() {
       }
     } else {
       bodyHtml = lines.map((ln, lIdx) => {
-        const fKey = `${code}::${origIdx}::${lIdx}`;
+        const fKey = `${scKey}::${lIdx}`;
         const fl = lineFlags[fKey] || 'normal';
         const icon = fl === 'hard' ? '🔴' : fl === 'review' ? '🟡' : fl === 'ok' ? '🟢' : String(lIdx + 1);
         const krHtml = renderSlottedText(ln.kr, activeScObj, 'kr');
@@ -644,18 +799,19 @@ function renderSbLessonView() {
 
     return `<div class="text-block ${isBlockHard ? 'flag-hard' : ''}">
       <div class="text-block-head">
-        <div class="text-block-title kr-ltr">${escapeHtml(t.title)}</div>
+        <div class="text-block-title kr-ltr"><span class="mini-tag ${isCustom ? 'custom' : ''}" style="margin-right:5px;">${escapeHtml(lessonTag)}</span>${escapeHtml(t.title)}</div>
         <div class="text-block-acts">
           <span class="kind-pill ${sk}">${kLabel}</span>
           <button type="button" class="mini-act btn-blk-flag" data-bkey="${scKey}">${isBlockHard ? '🔴 صعب' : '⚪ صعب'}</button>
           <button type="button" class="mini-act btn-blk-mode" data-bkey="${scKey}">${isLineMode ? '📄 نص كامل' : '🔀 سطر بسطر'}</button>
+          ${isCustom ? `<button type="button" class="btn-del-mini btn-del-ctext" data-cidx="${cIdx}">🗑</button>` : ''}
         </div>
       </div>
       ${imgHtml}
       ${bodyHtml}
       ${scenariosHtml}
     </div>`;
-  }).join('') : sibEmptyHtml;
+  }).join('') : '<div class="panel-card" style="text-align:center; color:var(--muted);">مفيش نصوص في الفلتر ده — تقدر تضيف نصوصك بالكاميرا أو يدوي فوق!</div>';
 
   $('sbTextsBox').querySelectorAll('.book-img-thumb').forEach((el) => el.addEventListener('click', () => openLightbox('./' + el.dataset.zoom)));
   $('sbTextsBox').querySelectorAll('[data-sckey]').forEach((el) => {
@@ -681,16 +837,18 @@ function renderSbLessonView() {
       renderSbLessonView();
     });
   });
-  $('sbTextsBox').querySelectorAll('.btn-jump-sibling').forEach((btn) => {
+  $('sbTextsBox').querySelectorAll('.btn-del-ctext').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const targetCode = btn.dataset.sib;
-      const targetSk = btn.dataset.sk || 'all';
-      state.selectedSbCode = targetCode;
-      state.sbSkillFilter = targetSk;
-      $('sbSkillChips').querySelectorAll('.filter-chip').forEach((x) => x.classList.toggle('active', x.dataset.sk === targetSk));
-      switchSbSub('texts');
-      renderSbLessonView();
-      window.scrollTo({ top: 0 });
+      if (!confirm('حذف النص المضاف ده؟')) return;
+      const idx = Number(btn.dataset.cidx);
+      if (state.hub.customTexts && state.hub.customTexts[unitNum]) {
+        state.hub.customTexts[unitNum].splice(idx, 1);
+        saveHubCloud(true);
+        renderSbLessonView();
+        renderSbDirectory();
+        renderReviewBank();
+        showToast('🗑 تم حذف النص');
+      }
     });
   });
   $('sbTextsBox').querySelectorAll('.sent-num').forEach((numEl) => {
@@ -707,14 +865,14 @@ function renderSbLessonView() {
   });
   $('sbTextsBox').querySelectorAll('.sent-kr, .sent-ar, .full-kr-box, .full-ar-box').forEach((el) => el.addEventListener('click', () => el.classList.toggle('revealed')));
 
-  // 3) LESSON GRAMMAR (The exact 2 grammar points of this lesson!)
-  const lessonGrammars = window.SNU2B_DATA.grammar.filter((g) => g.lessonId === code);
-  $('sbLessonGrammarBox').innerHTML = renderGrammarCardsHtml(lessonGrammars, true);
-  bindGrammarCardEvents($('sbLessonGrammarBox'), () => { renderSbLessonView(); renderGrammarTab(); renderReviewBank(); });
+  // 3) UNIFIED UNIT GRAMMAR (All grammar points of -1 & -2 + Custom!)
+  const unitGrammars = getAllGrammar().filter((g) => String(g.lessonId || '').startsWith(unitNum + '-') || String(g.unitNum || '') === unitNum);
+  $('sbLessonGrammarBox').innerHTML = renderGrammarCardsHtml(unitGrammars, true);
+  bindGrammarCardEvents($('sbLessonGrammarBox'), () => { renderSbLessonView(); renderGrammarTab(); renderReviewBank(); renderSbDirectory(); });
 
-  // 4) LESSON WORKBOOK EXERCISES
-  const wbEntry = (BOOKS().workbookLessons && BOOKS().workbookLessons[code]) || { exercises: [] };
-  $('sbLessonWbBox').innerHTML = renderWbExercisesHtml(wbEntry.exercises || [], false);
+  // 4) UNIFIED UNIT WORKBOOK EXERCISES (All exercises of -1 & -2 + Custom!)
+  const unitWb = getUnitWorkbookExercises(unitNum);
+  $('sbLessonWbBox').innerHTML = renderWbExercisesHtml(unitWb, false);
   bindWbExerciseEvents($('sbLessonWbBox'));
 }
 
@@ -722,13 +880,19 @@ function renderSbLessonView() {
 
 function renderWbExercisesHtml(exercises, forceReveal) {
   const wbFlags = state.hub.wbFlags || {};
-  if (!exercises.length) return '<div class="panel-card" style="text-align:center; color:var(--muted);">لا توجد تمارين مسجلة لهذا الدرس.</div>';
+  if (!exercises.length) return '<div class="panel-card" style="text-align:center; color:var(--muted);">لا توجد تمارين مسجلة لهذه الوحدة.</div>';
   return exercises.map((ex, i) => {
     const isHard = wbFlags[ex.id] === 'hard';
-    return `<div class="wb-ex-card ${isHard ? 'flag-hard' : ''}" data-wbid="${escapeHtml(ex.id)}">
+    return `<div class="wb-ex-card ${isHard ? 'flag-hard' : ''}" data-wbid="${escapeHtml(ex.id)}" data-u="${escapeHtml(ex.unitNum || '')}">
       <div class="wb-ex-top">
-        <span class="wb-sec">${escapeHtml(ex.section || 'تمرين')} #${i + 1}</span>
-        <button type="button" class="btn btn-sm ${isHard ? 'btn-danger' : ''} btn-wb-flag">${isHard ? '🔴 صعب (للمراجعة)' : '⚪ علّم صعب'}</button>
+        <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
+          ${ex.lessonTag ? `<span class="mini-tag ${ex.isCustom ? 'custom' : ''}">${escapeHtml(ex.lessonTag)}</span>` : ''}
+          <span class="wb-sec">${escapeHtml(ex.section || 'تمرين')} #${i + 1}</span>
+        </div>
+        <div style="display:flex; gap:5px; align-items:center;">
+          <button type="button" class="btn btn-sm ${isHard ? 'btn-danger' : ''} btn-wb-flag">${isHard ? '🔴 صعب' : '⚪ صعب'}</button>
+          ${ex.isCustom ? `<button type="button" class="btn-del-mini btn-del-cwb" data-wbid="${escapeHtml(ex.id)}" data-u="${escapeHtml(ex.unitNum || '')}">🗑</button>` : ''}
+        </div>
       </div>
       <div class="wb-prompt">${escapeHtml(ex.promptAr || '')}</div>
       <div class="wb-qkr">${escapeHtml(ex.qKr || ex.korean || '')}</div>
@@ -756,16 +920,32 @@ function bindWbExerciseEvents(container) {
       state.hub.wbFlags[id] = state.hub.wbFlags[id] === 'hard' ? '' : 'hard';
       saveHubCloud();
       renderWbExercises();
-      if (state.selectedSbCode) renderSbLessonView();
+      if (state.selectedUnitNum) renderSbLessonView();
       renderReviewBank();
+    });
+  });
+  container.querySelectorAll('.btn-del-cwb').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!confirm('حذف التمرين المضاف ده؟')) return;
+      const uNum = btn.dataset.u;
+      const wid = btn.dataset.wbid;
+      if (state.hub.customWbExercises && state.hub.customWbExercises[uNum]) {
+        state.hub.customWbExercises[uNum] = state.hub.customWbExercises[uNum].filter((x) => x.id !== wid);
+        saveHubCloud(true);
+        renderWbExercises();
+        if (state.selectedUnitNum) renderSbLessonView();
+        renderSbDirectory();
+        renderReviewBank();
+        showToast('🗑 تم حذف التمرين');
+      }
     });
   });
 }
 
 function renderWbExercises() {
-  const code = $('wbLessonSelect').value || '10-1';
-  const entry = (BOOKS().workbookLessons && BOOKS().workbookLessons[code]) || { exercises: [] };
-  $('wbExercisesList').innerHTML = renderWbExercisesHtml(entry.exercises || [], state.wbRevealAll);
+  const unitNum = $('wbLessonSelect').value || '10';
+  const list = getUnitWorkbookExercises(unitNum);
+  $('wbExercisesList').innerHTML = renderWbExercisesHtml(list, state.wbRevealAll);
   bindWbExerciseEvents($('wbExercisesList'));
 }
 
@@ -916,18 +1096,21 @@ function finishQuiz() {
 // ==================== TAB 4: SPEAKING BANK (212 QUESTIONS WITH DUAL EDITABLE ANSWERS!) ====================
 
 function renderSpeakingTab() {
-  const bank = BOOKS().speakingBank || [];
+  const bank = getAllSpeaking();
   const flags = state.hub.speakingFlags || {};
   const overrides = state.hub.speakingOverrides || {};
   const q = ($('speakingSearch').value || '').trim().toLowerCase();
   const sf = state.speakingFilter;
-  const lf = state.speakingLessonFilter;
+  const uf = state.speakingLessonFilter; // 'all' or unitNum ('10'..'18')
 
   const filtered = bank.filter((sp) => {
     if (sf === 'hard' && flags[sp.id] !== 'hard') return false;
     if (sf === 'wb_only' && !String(sp.source || '').toLowerCase().includes('workbook')) return false;
     if (['rev4', 'rev5', 'rev6'].includes(sf) && sp.reviewId !== sf) return false;
-    if (lf !== 'all' && sp.lessonId !== lf) return false;
+    if (uf !== 'all') {
+      const spUnit = String(sp.unitNum || String(sp.lessonId || '').split('-')[0]);
+      if (spUnit !== uf) return false;
+    }
     if (q) {
       const ov = overrides[sp.id] || {};
       const hay = `${sp.source} ${sp.grammar} ${sp.qKr} ${sp.qAr} ${ov.easyKr || sp.easyKr} ${ov.advKr || sp.advKr}`.toLowerCase();
@@ -946,7 +1129,7 @@ function renderSpeakingTab() {
     return;
   }
 
-  // Render first 60 cards cleanly (fast on mobile) with "Show All" button if more
+  // Render first 60 cards cleanly (fast on mobile)
   const slice = filtered.slice(0, 60);
   container.innerHTML = slice.map((sp) => {
     const ov = overrides[sp.id] || {};
@@ -960,15 +1143,18 @@ function renderSpeakingTab() {
     return `<div class="sp-card ${isHard ? 'flag-hard' : ''}" data-spid="${escapeHtml(sp.id)}">
       <div class="sp-top">
         <div class="sp-badges">
-          <span class="sp-src">${escapeHtml(sp.source || sp.lessonId)}</span>
+          <span class="sp-src">${escapeHtml(sp.source || sp.lessonId || '')}</span>
           ${sp.grammar ? `<span class="sp-gram">${escapeHtml(sp.grammar)}</span>` : ''}
         </div>
-        <button type="button" class="btn btn-sm ${isHard ? 'btn-danger' : ''} btn-sp-flag">${isHard ? '🔴 للمراجعة' : '⚪ علّم'}</button>
+        <div style="display:flex; gap:5px; align-items:center;">
+          <button type="button" class="btn btn-sm ${isHard ? 'btn-danger' : ''} btn-sp-flag">${isHard ? '🔴 للمراجعة' : '⚪ علّم'}</button>
+          ${sp.isCustom ? `<button type="button" class="btn-del-mini btn-sp-del-q">🗑</button>` : ''}
+        </div>
       </div>
       <div class="sp-qkr">${escapeHtml(sp.qKr)}</div>
       <div class="sp-qar">${escapeHtml(sp.qAr)}</div>
 
-      ${!ov.hideEasy ? `<div class="sp-ans easy">
+      ${!ov.hideEasy && easyKr ? `<div class="sp-ans easy">
         <div class="sp-ans-head">
           <span class="sp-ans-lbl">🟢 إجابة 1 (سهلة ومباشرة)</span>
           <div class="sp-ans-acts">
@@ -978,9 +1164,9 @@ function renderSpeakingTab() {
         </div>
         <div class="sp-ans-kr">${escapeHtml(easyKr)}</div>
         <div class="sp-ans-ar">${escapeHtml(easyAr)}</div>
-      </div>` : `<button type="button" class="btn btn-sm btn-sp-restore" data-which="easy" style="margin-bottom:6px;">↩️ استرجاع الإجابة السهلة</button>`}
+      </div>` : (ov.hideEasy ? `<button type="button" class="btn btn-sm btn-sp-restore" data-which="easy" style="margin-bottom:6px;">↩️ استرجاع الإجابة السهلة</button>` : '')}
 
-      ${!ov.hideAdv ? `<div class="sp-ans adv">
+      ${!ov.hideAdv && advKr ? `<div class="sp-ans adv">
         <div class="sp-ans-head">
           <span class="sp-ans-lbl">🔵 إجابة 2 (متقدمة بقواعد 2B)</span>
           <div class="sp-ans-acts">
@@ -990,7 +1176,7 @@ function renderSpeakingTab() {
         </div>
         <div class="sp-ans-kr">${escapeHtml(advKr)}</div>
         <div class="sp-ans-ar">${escapeHtml(advAr)}</div>
-      </div>` : `<button type="button" class="btn btn-sm btn-sp-restore" data-which="adv" style="margin-bottom:6px;">↩️ استرجاع الإجابة المتقدمة</button>`}
+      </div>` : (ov.hideAdv ? `<button type="button" class="btn btn-sm btn-sp-restore" data-which="adv" style="margin-bottom:6px;">↩️ استرجاع الإجابة المتقدمة</button>` : '')}
 
       ${customList.map((ca, cIdx) => `<div class="sp-ans custom">
         <div class="sp-ans-head">
@@ -1005,7 +1191,7 @@ function renderSpeakingTab() {
 
       <button type="button" class="btn btn-sm btn-sp-add-custom" style="margin-top:4px;">➕ أضف إجابتك الخاصة</button>
     </div>`;
-  }).join('') + (filtered.length > 60 ? `<div class="panel-card" style="text-align:center; font-size:12.5px; color:var(--muted);">معروض أول 60 سؤال — استخدم فلتر الدرس أو المراجعة فوق لعرض درس معين بالظبط.</div>` : '');
+  }).join('') + (filtered.length > 60 ? `<div class="panel-card" style="text-align:center; font-size:12.5px; color:var(--muted);">معروض أول 60 سؤال — استخدم فلتر الوحدة أو المراجعة فوق لعرض وحدة معينة بالظبط.</div>` : '');
 
   // Bind Speaking events
   container.querySelectorAll('.sp-card').forEach((card) => {
@@ -1016,6 +1202,18 @@ function renderSpeakingTab() {
       if (!state.hub.speakingOverrides[spid]) state.hub.speakingOverrides[spid] = {};
       return state.hub.speakingOverrides[spid];
     };
+
+    const delQBtn = card.querySelector('.btn-sp-del-q');
+    if (delQBtn) {
+      delQBtn.addEventListener('click', () => {
+        if (!confirm('حذف سؤال المحادثة المضاف ده؟')) return;
+        state.hub.customSpeaking = (state.hub.customSpeaking || []).filter((x) => x.id !== spid);
+        saveHubCloud(true);
+        renderSpeakingTab();
+        renderReviewBank();
+        showToast('🗑 تم حذف السؤال');
+      });
+    }
 
     card.querySelector('.btn-sp-flag').addEventListener('click', () => {
       if (!state.hub.speakingFlags) state.hub.speakingFlags = {};
@@ -1104,7 +1302,11 @@ function renderGrammarCardsHtml(list, forceOpen = false) {
     return `<div class="grammar-card ${st ? 'status-' + st : ''}" data-gid="${g.id}">
       <div class="grammar-head">
         <div class="grammar-head-left">
-          <div class="grammar-top-line"><span class="grammar-tag">${g.lessonId}</span><span class="grammar-pattern">${escapeHtml(g.pattern)}</span></div>
+          <div class="grammar-top-line">
+            <span class="grammar-tag">${escapeHtml(g.lessonId || (g.unitNum + '단원'))}</span>
+            ${g.isCustom ? '<span class="mini-tag custom">⭐ إضافتك</span>' : ''}
+            <span class="grammar-pattern">${escapeHtml(g.pattern)}</span>
+          </div>
           <div class="grammar-ar-title">${escapeHtml(g.title)}</div>
         </div>
         <div style="font-size:16px; flex-shrink:0;">${badge} ${isOpen ? '▴' : '▾'}</div>
@@ -1115,12 +1317,13 @@ function renderGrammarCardsHtml(list, forceOpen = false) {
           <button type="button" class="st-btn review ${st === 'review' ? 'active' : ''}" data-st="review">🟡 نص نص</button>
           <button type="button" class="st-btn hard ${st === 'hard' ? 'active' : ''}" data-st="hard">🔴 محتاجة مراجعة</button>
         </div>
-        <div class="g-explain">${formatBidiAr(g.explainAr)}</div>
-        <table class="g-table">${g.forms.map((row) => `<tr><td>${formatBidiAr(row[0])}</td><td>${escapeHtml(row[1])}</td></tr>`).join('')}</table>
-        <div class="g-examples">${g.examples.map((ex) => `<div class="g-ex"><div class="g-ex-kr">${escapeHtml(ex.kr)}</div><div class="g-ex-ar">${escapeHtml(ex.ar)}</div></div>`).join('')}</div>
+        <div class="g-explain">${formatBidiAr(g.explainAr || '')}</div>
+        ${(g.forms && g.forms.length) ? `<table class="g-table">${g.forms.map((row) => `<tr><td>${formatBidiAr(row[0])}</td><td>${escapeHtml(row[1])}</td></tr>`).join('')}</table>` : ''}
+        ${(g.examples && g.examples.length) ? `<div class="g-examples">${g.examples.map((ex) => `<div class="g-ex"><div class="g-ex-kr">${escapeHtml(ex.kr)}</div><div class="g-ex-ar">${escapeHtml(ex.ar)}</div></div>`).join('')}</div>` : ''}
         ${g.tipAr ? `<div class="g-tip">💡 <strong>خلي بالك:</strong> ${formatBidiAr(g.tipAr)}</div>` : ''}
         <label class="field-label" style="margin-top:4px;">📝 ملاحظاتك أو أمثلة إضافية:</label>
         <textarea class="input g-note-input" rows="2" placeholder="اكتب ملاحظة تساعدك تفتكر القاعدة...">${escapeHtml(noteVal)}</textarea>
+        ${g.isCustom ? `<button type="button" class="btn btn-danger btn-sm btn-del-cgram" style="margin-top:8px;">🗑 حذف القاعدة المضافة</button>` : ''}
       </div>
     </div>`;
   }).join('');
@@ -1144,6 +1347,16 @@ function bindGrammarCardEvents(container, onUpdate) {
         onUpdate();
       });
     });
+    const delBtn = card.querySelector('.btn-del-cgram');
+    if (delBtn) {
+      delBtn.addEventListener('click', () => {
+        if (!confirm('حذف القاعدة المضافة دي؟')) return;
+        state.hub.customGrammar = (state.hub.customGrammar || []).filter((x) => x.id !== gid);
+        saveHubCloud(true);
+        onUpdate();
+        showToast('🗑 تم حذف القاعدة');
+      });
+    }
     const ta = card.querySelector('.g-note-input');
     if (ta) {
       ta.addEventListener('input', () => {
@@ -1156,14 +1369,14 @@ function bindGrammarCardEvents(container, onUpdate) {
 }
 
 function renderGrammarTab() {
-  const all = window.SNU2B_DATA.grammar;
+  const all = getAllGrammar();
   const stMap = state.hub.grammarStatus || {};
   const notesMap = state.hub.grammarNotes || {};
   const q = ($('grammarSearch').value || '').trim().toLowerCase();
 
   let okCnt = 0, hardCnt = 0;
   all.forEach((g) => { if (stMap[g.id] === 'ok') okCnt++; if (stMap[g.id] === 'hard') hardCnt++; });
-  $('grammarStatsSub').textContent = `35 قاعدة كاملة • 🟢 فاهمها: ${okCnt} • 🔴 محتاجة مراجعة: ${hardCnt}`;
+  $('grammarStatsSub').textContent = `${all.length} قاعدة • 🟢 فاهمها: ${okCnt} • 🔴 محتاجة مراجعة: ${hardCnt}`;
 
   const filtered = all.filter((g) => {
     const st = stMap[g.id] || '';
@@ -1197,7 +1410,15 @@ function renderReviewBank() {
     Object.keys(sb).forEach((code) => {
       (sb[code].vocab || []).forEach((v) => {
         if (vFlags[`${code}::${v.kr}`] === 'hard') {
-          items.push({ type: '🔤 كلمة صعبة', kr: v.kr, ar: v.ar, src: `درس ${code}` });
+          items.push({ type: '🔤 كلمة صعبة', kr: v.kr, ar: v.ar, src: `وحدة ${code.split('-')[0]} (${code})` });
+        }
+      });
+    });
+    const cVocab = state.hub.customVocab || {};
+    Object.keys(cVocab).forEach((uNum) => {
+      (cVocab[uNum] || []).forEach((v) => {
+        if (vFlags[`u${uNum}::custom::${v.kr}`] === 'hard') {
+          items.push({ type: '🔤 كلمة صعبة (إضافتك)', kr: v.kr, ar: v.ar, src: `${uNum}단원` });
         }
       });
     });
@@ -1208,15 +1429,33 @@ function renderReviewBank() {
     const blockFlags = state.hub.textBlockFlags || {};
     Object.keys(sb).forEach((code) => {
       (sb[code].texts || []).forEach((t, tIdx) => {
-        if (blockFlags[`${code}::${tIdx}`] === 'hard') {
+        const scKey = `${code}::${tIdx}`;
+        if (blockFlags[scKey] === 'hard') {
           const fullKr = (t.lines || []).map((ln) => (ln.speaker ? `${ln.speaker}: ` : '') + stripSlots(ln.kr)).join(' ');
           const fullAr = (t.lines || []).map((ln) => stripSlots(ln.ar)).join(' ');
           items.push({ type: '📖 نص كامل صعب', kr: fullKr, ar: fullAr, src: `${code} • ${t.title}` });
         }
         (t.lines || []).forEach((ln, lIdx) => {
-          const fl = lineFlags[`${code}::${tIdx}::${lIdx}`];
+          const fl = lineFlags[`${scKey}::${lIdx}`];
           if (fl === 'hard' || fl === 'review') {
             items.push({ type: fl === 'hard' ? '📖 نص صعب' : '📖 نص للمراجعة', kr: stripSlots(ln.kr), ar: stripSlots(ln.ar), src: `${code} • ${t.title}`, isAmber: fl === 'review' });
+          }
+        });
+      });
+    });
+    const cTexts = state.hub.customTexts || {};
+    Object.keys(cTexts).forEach((uNum) => {
+      (cTexts[uNum] || []).forEach((ct, cIdx) => {
+        const scKey = `u${uNum}::ct::${ct.id || cIdx}`;
+        if (blockFlags[scKey] === 'hard') {
+          const fullKr = (ct.lines || []).map((ln) => (ln.speaker ? `${ln.speaker}: ` : '') + stripSlots(ln.kr)).join(' ');
+          const fullAr = (ct.lines || []).map((ln) => stripSlots(ln.ar)).join(' ');
+          items.push({ type: '📖 نص صعب (إضافتك)', kr: fullKr, ar: fullAr, src: `${uNum}단원 • ${ct.title}` });
+        }
+        (ct.lines || []).forEach((ln, lIdx) => {
+          const fl = lineFlags[`${scKey}::${lIdx}`];
+          if (fl === 'hard' || fl === 'review') {
+            items.push({ type: fl === 'hard' ? '📖 نص صعب' : '📖 نص للمراجعة', kr: stripSlots(ln.kr), ar: stripSlots(ln.ar), src: `${uNum}단원 • ${ct.title}`, isAmber: fl === 'review' });
           }
         });
       });
@@ -1225,20 +1464,19 @@ function renderReviewBank() {
 
   if (f === 'all' || f === 'grammar') {
     const stMap = state.hub.grammarStatus || {};
-    window.SNU2B_DATA.grammar.forEach((g) => {
+    getAllGrammar().forEach((g) => {
       if (stMap[g.id] === 'hard' || stMap[g.id] === 'review') {
-        items.push({ type: stMap[g.id] === 'hard' ? '📐 قاعدة صعبة' : '📐 قاعدة نص نص', kr: `${g.pattern} (${g.lessonId})`, ar: `${g.title} — ${g.tipAr || g.explainAr}`, src: `القواعد • ${g.lessonId}`, isAmber: stMap[g.id] === 'review' });
+        items.push({ type: stMap[g.id] === 'hard' ? '📐 قاعدة صعبة' : '📐 قاعدة نص نص', kr: `${g.pattern} (${g.lessonId || g.unitNum + '단원'})`, ar: `${g.title} — ${g.tipAr || g.explainAr}`, src: `القواعد • ${g.lessonId || g.unitNum + '단원'}`, isAmber: stMap[g.id] === 'review' });
       }
     });
   }
 
   if (f === 'all' || f === 'workbook') {
     const wbFlags = state.hub.wbFlags || {};
-    const wbMap = BOOKS().workbookLessons || {};
-    Object.keys(wbMap).forEach((code) => {
-      (wbMap[code].exercises || []).forEach((ex) => {
+    getUnitsList().forEach((u) => {
+      getUnitWorkbookExercises(u.unitNum).forEach((ex) => {
         if (wbFlags[ex.id] === 'hard') {
-          items.push({ type: '📘 تمرين ورك بوك', kr: `${ex.qKr || ''} → ${ex.answer}`, ar: ex.explainAr || ex.promptAr || '', src: `ورك بوك ${code}` });
+          items.push({ type: '📘 تمرين ورك بوك', kr: `${ex.qKr || ''} → ${ex.answer}`, ar: ex.explainAr || ex.promptAr || '', src: `ورك بوك ${u.unitNum}단원` });
         }
       });
     });
@@ -1246,16 +1484,16 @@ function renderReviewBank() {
 
   if (f === 'all' || f === 'speaking') {
     const spFlags = state.hub.speakingFlags || {};
-    (BOOKS().speakingBank || []).forEach((sp) => {
+    getAllSpeaking().forEach((sp) => {
       if (spFlags[sp.id] === 'hard') {
-        items.push({ type: '🗣️ سؤال محادثة', kr: `${sp.qKr} / ${sp.easyKr}`, ar: `${sp.qAr} — ${sp.easyAr}`, src: sp.source || sp.lessonId });
+        items.push({ type: '🗣️ سؤال محادثة', kr: `${sp.qKr} / ${sp.easyKr || ''}`, ar: `${sp.qAr} — ${sp.easyAr || ''}`, src: sp.source || sp.lessonId || '' });
       }
     });
   }
 
   if (f === 'all' || f === 'phrases') {
-    (state.hub.phrases || []).forEach((p) => {
-      items.push({ type: '⭐ عبارة مهمة', kr: p.kr, ar: p.ar, src: 'عباراتك المهمة', isAmber: true });
+    (state.hub.phrases || []).forEach((p, pIdx) => {
+      items.push({ type: '⭐ عبارة مهمة', kr: p.kr, ar: p.ar, src: 'عباراتك المهمة', isAmber: true, phraseIdx: pIdx });
     });
   }
 
@@ -1268,11 +1506,414 @@ function renderReviewBank() {
       <div class="sent-body">
         <div class="sent-kr">${escapeHtml(it.kr)}</div>
         <div class="sent-ar">${formatBidiAr(it.ar)}</div>
-        <div class="sent-src">${escapeHtml(it.type)} • ${escapeHtml(it.src)}</div>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-top:4px;">
+          <div class="sent-src" style="margin-top:0;">${escapeHtml(it.type)} • ${escapeHtml(it.src)}</div>
+          ${it.phraseIdx !== undefined ? `<button type="button" class="btn-del-mini btn-del-phrase" data-pidx="${it.phraseIdx}">🗑 حذف</button>` : ''}
+        </div>
       </div>
     </div>`).join('') : '<div class="panel-card" style="text-align:center; color:var(--green); font-weight:700;">ممتاز! مفيش نقاط صعبة في القسم ده حاليًا 🎉</div>';
 
   $('reviewBankList').querySelectorAll('.sent-kr').forEach((el) => el.addEventListener('click', () => el.classList.toggle('revealed')));
+  $('reviewBankList').querySelectorAll('.btn-del-phrase').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.pidx);
+      if (state.hub.phrases) {
+        state.hub.phrases.splice(idx, 1);
+        saveHubCloud(true);
+        renderReviewBank();
+        showToast('🗑 تم حذف العبارة');
+      }
+    });
+  });
+}
+
+// ==================== UNIVERSAL ADD MODAL (MANUAL + PHONE CAMERA OCR FOR EVERY SECTION!) ====================
+
+const UADD_META = {
+  vocab: {
+    title: '➕ إضافة كلمات جديدة',
+    showUnit: true,
+    showSkill: false,
+    camHint: '📸 صوّر أي صفحة كلمات أو كراسة أو سبورة — Gemini هيطلع كل الكلمات الكوري وترجمتها بالمصري تلقائيًا ويضيفها للوحدة!',
+  },
+  text: {
+    title: '➕ إضافة نص / حوار جديد',
+    showUnit: true,
+    showSkill: true,
+    camHint: '📸 صوّر أي نص قراءة أو حوار أو ورقة من الدرس — Gemini هيقرأ النص كامل ويترجمه بالمصري ويضيفه بنظام العرض الكامل!',
+  },
+  grammar: {
+    title: '➕ إضافة قاعدة / ملاحظة جديدة',
+    showUnit: true,
+    showSkill: false,
+    camHint: '📸 صوّر القاعدة من السبورة أو الكراسة — Gemini هيكتبلك القاعدة، الشرح بالمصري، جدول التصريف، والأمثلة في كارت منظم!',
+  },
+  workbook_ex: {
+    title: '➕ إضافة تمرين ورك بوك',
+    showUnit: true,
+    showSkill: false,
+    camHint: '📸 صوّر أي تمرين أو ورقة أسئلة — Gemini هيقرأ التمرين ويجهزلك الإجابة النموذجية والشرح بالمصري!',
+  },
+  speaking: {
+    title: '➕ إضافة سؤال محادثة جديد',
+    showUnit: true,
+    showSkill: false,
+    camHint: '📸 صوّر أي أسئلة محادثة — Gemini هيقرأها ويكتبلك لكل سؤال إجابتين (سهلة + متقدمة بقواعد 2B) بالمصري!',
+  },
+  phrase: {
+    title: '➕ إضافة عبارة مهمة للمراجعة',
+    showUnit: false,
+    showSkill: false,
+    camHint: '📸 صوّر أي جمل أو تعبيرات مهمة — Gemini هيستخرجها ويترجمها بالمصري ويحفظها في بنك المراجعة!',
+  },
+};
+
+function openUniversalAdd(section, defaultUnitNum) {
+  const meta = UADD_META[section] || UADD_META.vocab;
+  state.uAdd = { section, mode: 'cam', imageBase64: '' };
+  $('uAddTitle').textContent = meta.title;
+  $('uAddUnitRow').classList.toggle('hidden', !meta.showUnit);
+  $('uAddSkillRow').classList.toggle('hidden', !meta.showSkill);
+  if (defaultUnitNum && $('uAddUnitSelect').querySelector(`option[value="${defaultUnitNum}"]`)) {
+    $('uAddUnitSelect').value = String(defaultUnitNum);
+  }
+  $('uCamHint').textContent = meta.camHint;
+  $('uCamPreview').classList.add('hidden');
+  $('uCamPreview').src = '';
+  $('uCamCaptureInput').value = '';
+  $('uCamGalleryInput').value = '';
+  $('uCamLoading').classList.add('hidden');
+  $('btnURunOcr').disabled = false;
+
+  setUAddMode('cam');
+  renderUAddManualFields(section);
+  $('uAddModal').classList.remove('hidden');
+}
+
+function closeUniversalAdd() {
+  $('uAddModal').classList.add('hidden');
+}
+
+function setUAddMode(mode) {
+  state.uAdd.mode = mode;
+  $('uModeCamBtn').classList.toggle('active', mode === 'cam');
+  $('uModeManBtn').classList.toggle('active', mode === 'man');
+  $('uCamPanel').classList.toggle('hidden', mode !== 'cam');
+  $('uManPanel').classList.toggle('hidden', mode !== 'man');
+}
+
+function renderUAddManualFields(section) {
+  const box = $('uManFields');
+  if (section === 'vocab' || section === 'phrase') {
+    box.innerHTML = `
+      <label class="field-label" style="margin-top:0;">الكلمة أو العبارة بالكوري *</label>
+      <textarea id="umKr" class="input input-ltr" rows="2" placeholder="مثال: 기숙사  (أو عدة كلمات تحت بعض: كلمة = معنى)"></textarea>
+      <label class="field-label">معناها بالمصري</label>
+      <input id="umAr" class="input" placeholder="مثال: سكن جامعي / يمتحن" />
+      <div style="font-size:11.5px; color:var(--muted); margin-top:6px;">💡 تقدر تكتب كلمة واحدة، أو كذا كلمة تحت بعض بصيغة: <code>기숙사 = سكن جامعي</code></div>
+    `;
+  } else if (section === 'text') {
+    box.innerHTML = `
+      <label class="field-label" style="margin-top:0;">عنوان النص (اختياري)</label>
+      <input id="umTitle" class="input input-ltr" placeholder="مثال: 읽기 추가 / ملاحظة من الحصة" />
+      <label class="field-label">النص بالكوري *</label>
+      <textarea id="umKr" class="input input-ltr" rows="4" placeholder="اكتب أو الصق النص الكوري هنا (كل جملة في سطر لو حابب)..."></textarea>
+      <label class="field-label">الترجمة بالمصري</label>
+      <textarea id="umAr" class="input" rows="4" placeholder="اكتب الترجمة بالمصري هنا..."></textarea>
+    `;
+  } else if (section === 'grammar') {
+    box.innerHTML = `
+      <label class="field-label" style="margin-top:0;">القاعدة بالكوري *</label>
+      <input id="umPattern" class="input input-ltr" placeholder="مثال: -(으)ㄴ/는 편이다" />
+      <label class="field-label">عنوان مختصر بالمصري</label>
+      <input id="umTitle" class="input" placeholder="مثال: يميل إلى / نوعاً ما" />
+      <label class="field-label">الشرح بالمصري *</label>
+      <textarea id="umExplain" class="input" rows="3" placeholder="اشرح القاعدة واستخدامها..."></textarea>
+      <label class="field-label">مثال بالكوري (اختياري)</label>
+      <input id="umExKr" class="input input-ltr" placeholder="저는 매운 음식을 잘 먹는 편이에요." />
+      <label class="field-label">ترجمة المثال بالمصري</label>
+      <input id="umExAr" class="input" placeholder="أنا نوعاً ما بعرف آكل الأكل الحراق كويس." />
+    `;
+  } else if (section === 'workbook_ex') {
+    box.innerHTML = `
+      <label class="field-label" style="margin-top:0;">عنوان/نوع التمرين</label>
+      <input id="umSec" class="input input-ltr" placeholder="مثال: 문법 연습 / إضافي" value="تمرين إضافي" />
+      <label class="field-label">السؤال بالكوري *</label>
+      <textarea id="umQKr" class="input input-ltr" rows="2" placeholder="اكتب الجملة أو السؤال بالكوري..."></textarea>
+      <label class="field-label">الإجابة النموذجية *</label>
+      <input id="umAns" class="input input-ltr" placeholder="الإجابة الصحيحة بالكوري..." />
+      <label class="field-label">شرح الإجابة بالمصري (اختياري)</label>
+      <input id="umExplain" class="input" placeholder="ليه الإجابة دي صح..." />
+    `;
+  } else if (section === 'speaking') {
+    box.innerHTML = `
+      <label class="field-label" style="margin-top:0;">السؤال بالكوري *</label>
+      <input id="umQKr" class="input input-ltr" placeholder="한국어 수업에서 뭐가 제일 재미있어요?" />
+      <label class="field-label">معنى السؤال بالمصري</label>
+      <input id="umQAr" class="input" placeholder="إيه أكتر حاجة ممتعة في حصة الكوري؟" />
+      <label class="field-label">إجابة 1 (سهلة - كوري)</label>
+      <input id="umEasyKr" class="input input-ltr" placeholder="말하기 시간이 제일 재미있어요." />
+      <label class="field-label">ترجمة إجابة 1 (مصري)</label>
+      <input id="umEasyAr" class="input" placeholder="وقت المحادثة أكتر حاجة ممتعة." />
+      <label class="field-label">إجابة 2 (متقدمة بقواعد 2B - كوري)</label>
+      <input id="umAdvKr" class="input input-ltr" placeholder="اختياري..." />
+      <label class="field-label">ترجمة إجابة 2 (مصري)</label>
+      <input id="umAdvAr" class="input" placeholder="اختياري..." />
+    `;
+  }
+}
+
+async function handleUAddImagePick(file) {
+  if (!file) return;
+  const { dataUrl, base64 } = await compressImageToBase64(file);
+  state.uAdd.imageBase64 = base64;
+  $('uCamPreview').src = dataUrl;
+  $('uCamPreview').classList.remove('hidden');
+}
+
+async function runUAddCameraOcr() {
+  if (!state.uAdd.imageBase64) return showToast('📸 صوّر أو اختار صورة الأول');
+  const section = state.uAdd.section;
+  const unitNum = $('uAddUnitSelect').value || state.selectedUnitNum || '10';
+  const u = getUnitInfo(unitNum);
+  const skill = $('uAddSkillSelect').value || 'reading';
+  const apiSection = section === 'phrase' ? 'vocab' : section;
+
+  $('btnURunOcr').disabled = true;
+  $('uCamLoading').classList.remove('hidden');
+  try {
+    const res = await apiPost({
+      action: 'app_ocr_section',
+      section: apiSection,
+      unitNum,
+      skill,
+      imageBase64: state.uAdd.imageBase64,
+      mimeType: 'image/jpeg',
+    });
+    const data = res.data || {};
+    let addedCount = 0;
+
+    if (section === 'vocab') {
+      const items = Array.isArray(data.items) ? data.items : [];
+      if (!state.hub.customVocab) state.hub.customVocab = {};
+      if (!state.hub.customVocab[unitNum]) state.hub.customVocab[unitNum] = [];
+      items.forEach((it) => {
+        if (it && it.kr) {
+          state.hub.customVocab[unitNum].unshift({ id: 'cv_' + Date.now() + '_' + addedCount, kr: String(it.kr).trim(), ar: String(it.ar || '').trim() });
+          addedCount++;
+        }
+      });
+    } else if (section === 'phrase') {
+      const items = Array.isArray(data.items) ? data.items : [];
+      if (!state.hub.phrases) state.hub.phrases = [];
+      items.forEach((it) => {
+        if (it && it.kr) {
+          state.hub.phrases.unshift({ kr: String(it.kr).trim(), ar: String(it.ar || '').trim(), date: todayKstIso() });
+          addedCount++;
+        }
+      });
+    } else if (section === 'text') {
+      const lines = Array.isArray(data.lines) ? data.lines : [];
+      if (lines.length) {
+        if (!state.hub.customTexts) state.hub.customTexts = {};
+        if (!state.hub.customTexts[unitNum]) state.hub.customTexts[unitNum] = [];
+        state.hub.customTexts[unitNum].unshift({
+          id: 'ct_' + Date.now(),
+          title: data.title || 'نص مضاف بالكاميرا',
+          skill: skill || data.skill || 'reading',
+          lines: lines.map((l) => ({ speaker: l.speaker || '', kr: String(l.kr || '').trim(), ar: String(l.ar || '').trim() })).filter((l) => l.kr),
+        });
+        addedCount = 1;
+      }
+    } else if (section === 'grammar') {
+      const items = Array.isArray(data.items) ? data.items : [];
+      if (!state.hub.customGrammar) state.hub.customGrammar = [];
+      items.forEach((it) => {
+        if (it && it.pattern) {
+          const gid = 'cg_' + Date.now() + '_' + addedCount;
+          state.hub.customGrammar.unshift({
+            id: gid,
+            unitNum,
+            lessonId: `${unitNum}단원`,
+            reviewId: u.reviewId,
+            pattern: String(it.pattern).trim(),
+            title: String(it.title || '').trim(),
+            explainAr: String(it.explainAr || '').trim(),
+            forms: Array.isArray(it.forms) ? it.forms : [],
+            examples: Array.isArray(it.examples) ? it.examples : [],
+            tipAr: String(it.tipAr || '').trim(),
+            isCustom: true,
+          });
+          state.openGrammarIds.add(gid);
+          addedCount++;
+        }
+      });
+    } else if (section === 'workbook_ex') {
+      const items = Array.isArray(data.items) ? data.items : [];
+      if (!state.hub.customWbExercises) state.hub.customWbExercises = {};
+      if (!state.hub.customWbExercises[unitNum]) state.hub.customWbExercises[unitNum] = [];
+      items.forEach((it) => {
+        if (it && (it.qKr || it.answer)) {
+          state.hub.customWbExercises[unitNum].unshift({
+            id: 'cwb_' + Date.now() + '_' + addedCount,
+            section: String(it.section || 'تمرين مصوّر').trim(),
+            promptAr: String(it.promptAr || '').trim(),
+            qKr: String(it.qKr || '').trim(),
+            answer: String(it.answer || '').trim(),
+            explainAr: String(it.explainAr || '').trim(),
+            isCustom: true,
+          });
+          addedCount++;
+        }
+      });
+    } else if (section === 'speaking') {
+      const items = Array.isArray(data.items) ? data.items : [];
+      if (!state.hub.customSpeaking) state.hub.customSpeaking = [];
+      items.forEach((it) => {
+        if (it && it.qKr) {
+          state.hub.customSpeaking.unshift({
+            id: 'csp_' + Date.now() + '_' + addedCount,
+            unitNum,
+            lessonId: `${unitNum}-1`,
+            reviewId: u.reviewId,
+            source: `⭐ إضافتك (${unitNum}단원)`,
+            grammar: String(it.grammar || '').trim(),
+            qKr: String(it.qKr).trim(),
+            qAr: String(it.qAr || '').trim(),
+            easyKr: String(it.easyKr || '').trim(),
+            easyAr: String(it.easyAr || '').trim(),
+            advKr: String(it.advKr || '').trim(),
+            advAr: String(it.advAr || '').trim(),
+            isCustom: true,
+          });
+          addedCount++;
+        }
+      });
+    }
+
+    if (!addedCount) {
+      return showToast('⚠️ ماقدرناش نقرأ محتوى واضح من الصورة — جرّب صورة أوضح');
+    }
+    saveHubCloud(true);
+    renderAll();
+    closeUniversalAdd();
+    showToast(`🎉 تم الاستخراج والإضافة بنجاح (${addedCount}) وحفظها على Google Drive!`, 4000);
+  } catch (err) {
+    showToast('⚠️ ' + err.message, 4500);
+  } finally {
+    $('btnURunOcr').disabled = false;
+    $('uCamLoading').classList.add('hidden');
+  }
+}
+
+function saveUAddManual() {
+  const section = state.uAdd.section;
+  const unitNum = $('uAddUnitSelect').value || state.selectedUnitNum || '10';
+  const u = getUnitInfo(unitNum);
+
+  if (section === 'vocab') {
+    const raw = ($('umKr').value || '').trim();
+    const arSingle = ($('umAr').value || '').trim();
+    if (!raw) return showToast('اكتب الكلمة بالكوري الأول');
+    if (!state.hub.customVocab) state.hub.customVocab = {};
+    if (!state.hub.customVocab[unitNum]) state.hub.customVocab[unitNum] = [];
+    const lines = raw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    lines.forEach((ln, idx) => {
+      const m = ln.match(/^(.+?)\s*[=:：-]\s*(.+)$/);
+      const kr = m ? m[1].trim() : ln;
+      const ar = m ? m[2].trim() : (lines.length === 1 ? arSingle : '');
+      state.hub.customVocab[unitNum].unshift({ id: 'cv_' + Date.now() + '_' + idx, kr, ar });
+    });
+  } else if (section === 'phrase') {
+    const raw = ($('umKr').value || '').trim();
+    const arSingle = ($('umAr').value || '').trim();
+    if (!raw) return showToast('اكتب العبارة بالكوري الأول');
+    if (!state.hub.phrases) state.hub.phrases = [];
+    const lines = raw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    lines.forEach((ln) => {
+      const m = ln.match(/^(.+?)\s*[=:：-]\s*(.+)$/);
+      const kr = m ? m[1].trim() : ln;
+      const ar = m ? m[2].trim() : (lines.length === 1 ? arSingle : '');
+      state.hub.phrases.unshift({ kr, ar, date: todayKstIso() });
+    });
+  } else if (section === 'text') {
+    const title = ($('umTitle').value || '').trim() || 'نص إضافي';
+    const krRaw = ($('umKr').value || '').trim();
+    const arRaw = ($('umAr').value || '').trim();
+    if (!krRaw) return showToast('اكتب النص الكوري الأول');
+    const krLines = krRaw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    const arLines = arRaw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    const lines = krLines.map((k, i) => ({ speaker: '', kr: k, ar: arLines[i] || (i === 0 ? arRaw : '') }));
+    if (!state.hub.customTexts) state.hub.customTexts = {};
+    if (!state.hub.customTexts[unitNum]) state.hub.customTexts[unitNum] = [];
+    state.hub.customTexts[unitNum].unshift({
+      id: 'ct_' + Date.now(),
+      title,
+      skill: $('uAddSkillSelect').value || 'reading',
+      lines,
+    });
+  } else if (section === 'grammar') {
+    const pattern = ($('umPattern').value || '').trim();
+    const explainAr = ($('umExplain').value || '').trim();
+    if (!pattern || !explainAr) return showToast('اكتب القاعدة والشرح بالمصري');
+    if (!state.hub.customGrammar) state.hub.customGrammar = [];
+    const exKr = ($('umExKr').value || '').trim();
+    const exAr = ($('umExAr').value || '').trim();
+    const gid = 'cg_' + Date.now();
+    state.hub.customGrammar.unshift({
+      id: gid,
+      unitNum,
+      lessonId: `${unitNum}단원`,
+      reviewId: u.reviewId,
+      pattern,
+      title: ($('umTitle').value || '').trim() || 'قاعدة إضافية',
+      explainAr,
+      forms: [],
+      examples: exKr ? [{ kr: exKr, ar: exAr }] : [],
+      tipAr: '',
+      isCustom: true,
+    });
+    state.openGrammarIds.add(gid);
+  } else if (section === 'workbook_ex') {
+    const qKr = ($('umQKr').value || '').trim();
+    const answer = ($('umAns').value || '').trim();
+    if (!qKr || !answer) return showToast('اكتب السؤال والإجابة النموذجية');
+    if (!state.hub.customWbExercises) state.hub.customWbExercises = {};
+    if (!state.hub.customWbExercises[unitNum]) state.hub.customWbExercises[unitNum] = [];
+    state.hub.customWbExercises[unitNum].unshift({
+      id: 'cwb_' + Date.now(),
+      section: ($('umSec').value || '').trim() || 'تمرين إضافي',
+      promptAr: '',
+      qKr,
+      answer,
+      explainAr: ($('umExplain').value || '').trim(),
+      isCustom: true,
+    });
+  } else if (section === 'speaking') {
+    const qKr = ($('umQKr').value || '').trim();
+    if (!qKr) return showToast('اكتب السؤال بالكوري الأول');
+    if (!state.hub.customSpeaking) state.hub.customSpeaking = [];
+    state.hub.customSpeaking.unshift({
+      id: 'csp_' + Date.now(),
+      unitNum,
+      lessonId: `${unitNum}-1`,
+      reviewId: u.reviewId,
+      source: `⭐ إضافتك (${unitNum}단원)`,
+      grammar: '',
+      qKr,
+      qAr: ($('umQAr').value || '').trim(),
+      easyKr: ($('umEasyKr').value || '').trim(),
+      easyAr: ($('umEasyAr').value || '').trim(),
+      advKr: ($('umAdvKr').value || '').trim(),
+      advAr: ($('umAdvAr').value || '').trim(),
+      isCustom: true,
+    });
+  }
+
+  saveHubCloud(true);
+  renderAll();
+  closeUniversalAdd();
+  showToast('✅ تم الحفظ والمزامنة مع Google Drive!');
 }
 
 // ==================== NAVIGATION & EVENTS ====================
@@ -1335,12 +1976,15 @@ function bindEvents() {
 
   $('modePhotoBtn').addEventListener('click', () => { state.addMode = 'photo'; $('modePhotoBtn').classList.add('active'); $('modeTextBtn').classList.remove('active'); $('photoInputWrap').classList.remove('hidden'); $('textInputWrap').classList.add('hidden'); });
   $('modeTextBtn').addEventListener('click', () => { state.addMode = 'text'; $('modeTextBtn').classList.add('active'); $('modePhotoBtn').classList.remove('active'); $('textInputWrap').classList.remove('hidden'); $('photoInputWrap').classList.add('hidden'); });
-  $('photoDrop').addEventListener('click', () => $('photoFileInput').click());
-  $('photoFileInput').addEventListener('change', async (e) => {
+  const handleDictImg = async (e) => {
     const f = e.target.files && e.target.files[0]; if (!f) return;
     const { dataUrl, base64 } = await compressImageToBase64(f);
     state.pickedImageBase64 = base64; $('photoPreview').src = dataUrl; $('photoPreview').classList.remove('hidden');
-  });
+  };
+  $('btnDictCam').addEventListener('click', () => $('photoCameraInput').click());
+  $('photoDrop').addEventListener('click', () => $('photoFileInput').click());
+  $('photoCameraInput').addEventListener('change', handleDictImg);
+  $('photoFileInput').addEventListener('change', handleDictImg);
 
   $('btnRunOcr').addEventListener('click', async () => {
     if (state.addMode === 'photo' && !state.pickedImageBase64) return showToast('📸 اختار الصورة الأول');
@@ -1372,10 +2016,18 @@ function bindEvents() {
     finally { btn.disabled = false; btn.textContent = '💾 حفظ وتحديث Google Drive والـ PDF المجمّع'; }
   });
 
-  // Student's Book Lessons
+  // Student's Book Unified Units
   $('sbSearch').addEventListener('input', renderSbDirectory);
-  $('btnBackSb').addEventListener('click', () => { state.selectedSbCode = null; $('sbLessonView').classList.add('hidden'); $('sbIndexView').classList.remove('hidden'); });
+  $('btnBackSb').addEventListener('click', () => { state.selectedUnitNum = null; $('sbLessonView').classList.add('hidden'); $('sbIndexView').classList.remove('hidden'); });
   $('sbSubTabs').querySelectorAll('.subtab-btn').forEach((b) => b.addEventListener('click', () => switchSbSub(b.dataset.sub)));
+  $('sbVocabFilterChips').querySelectorAll('.filter-chip').forEach((c) => {
+    c.addEventListener('click', () => {
+      $('sbVocabFilterChips').querySelectorAll('.filter-chip').forEach((x) => x.classList.remove('active'));
+      c.classList.add('active');
+      state.sbVocabFilter = c.dataset.vf;
+      renderSbLessonView();
+    });
+  });
   $('sbSkillChips').querySelectorAll('.filter-chip').forEach((c) => {
     c.addEventListener('click', () => {
       $('sbSkillChips').querySelectorAll('.filter-chip').forEach((x) => x.classList.remove('active'));
@@ -1387,9 +2039,9 @@ function bindEvents() {
   $('btnCloseLightbox').addEventListener('click', () => $('imgLightbox').classList.add('hidden'));
   $('imgLightbox').addEventListener('click', (e) => { if (e.target === $('imgLightbox')) $('imgLightbox').classList.add('hidden'); });
   $('btnJumpLessonSpeaking').addEventListener('click', () => {
-    const code = state.selectedSbCode;
+    const uNum = state.selectedUnitNum;
     state.speakingFilter = 'all';
-    state.speakingLessonFilter = code || 'all';
+    state.speakingLessonFilter = uNum || 'all';
     $('speakingLessonFilter').value = state.speakingLessonFilter;
     $('speakingFilterChips').querySelectorAll('.filter-chip').forEach((x) => x.classList.toggle('active', x.dataset.sf === 'all'));
     renderSpeakingTab();
@@ -1400,15 +2052,28 @@ function bindEvents() {
   $('btnSbHideKr').addEventListener('click', (e) => { $('sbTextsBox').classList.toggle('hide-kr'); e.target.classList.toggle('active'); });
   $('btnSbHideAr').addEventListener('click', (e) => { $('sbTextsBox').classList.toggle('hide-ar'); e.target.classList.toggle('active'); });
   $('btnSbOnlyHard').addEventListener('click', (e) => { $('sbTextsBox').classList.toggle('only-wrong'); e.target.classList.toggle('active'); });
-  $('btnAddManualLine').addEventListener('click', () => {
-    const code = state.selectedSbCode; const kr = $('manualLineKr').value.trim(); const ar = $('manualLineAr').value.trim();
-    if (!code || !kr) return showToast('اكتب الجملة الكوري الأول');
-    if (!state.hub.lessonTexts) state.hub.lessonTexts = {};
-    if (!state.hub.lessonTexts[code]) state.hub.lessonTexts[code] = { lines: [] };
-    state.hub.lessonTexts[code].lines.push({ speaker: '', kr, ar });
-    $('manualLineKr').value = ''; $('manualLineAr').value = '';
-    saveHubCloud(true); renderSbLessonView(); showToast('✅ تمت الإضافة والحفظ');
-  });
+
+  // Universal Add Modal triggers across ALL sections
+  $('btnAddUnitVocab').addEventListener('click', () => openUniversalAdd('vocab', state.selectedUnitNum));
+  $('btnAddUnitText').addEventListener('click', () => openUniversalAdd('text', state.selectedUnitNum));
+  $('btnAddUnitGrammar').addEventListener('click', () => openUniversalAdd('grammar', state.selectedUnitNum));
+  $('btnAddUnitWb').addEventListener('click', () => openUniversalAdd('workbook_ex', state.selectedUnitNum));
+  $('btnAddWbExGlobal').addEventListener('click', () => openUniversalAdd('workbook_ex', $('wbLessonSelect').value || '10'));
+  $('btnAddSpeakingGlobal').addEventListener('click', () => openUniversalAdd('speaking', state.speakingLessonFilter !== 'all' ? state.speakingLessonFilter : '10'));
+  $('btnAddGrammarGlobal').addEventListener('click', () => openUniversalAdd('grammar', '10'));
+  $('btnAddPhraseGlobal').addEventListener('click', () => openUniversalAdd('phrase', '10'));
+
+  // Universal Add Modal controls
+  $('btnCloseUAdd').addEventListener('click', closeUniversalAdd);
+  $('uAddModal').addEventListener('click', (e) => { if (e.target === $('uAddModal')) closeUniversalAdd(); });
+  $('uModeCamBtn').addEventListener('click', () => setUAddMode('cam'));
+  $('uModeManBtn').addEventListener('click', () => setUAddMode('man'));
+  $('btnUCamShoot').addEventListener('click', () => $('uCamCaptureInput').click());
+  $('btnUCamGallery').addEventListener('click', () => $('uCamGalleryInput').click());
+  $('uCamCaptureInput').addEventListener('change', (e) => handleUAddImagePick(e.target.files && e.target.files[0]));
+  $('uCamGalleryInput').addEventListener('change', (e) => handleUAddImagePick(e.target.files && e.target.files[0]));
+  $('btnURunOcr').addEventListener('click', runUAddCameraOcr);
+  $('btnUSaveManual').addEventListener('click', saveUAddManual);
 
   // Workbook
   $('wbMainSubTabs').querySelectorAll('.subtab-btn').forEach((b) => {
@@ -1468,12 +2133,15 @@ function bindEvents() {
 
   $('wbTabManual').addEventListener('click', () => { $('wbTabManual').classList.add('active'); $('wbTabPhoto').classList.remove('active'); $('wbManualWrap').classList.remove('hidden'); $('wbPhotoWrap').classList.add('hidden'); });
   $('wbTabPhoto').addEventListener('click', () => { $('wbTabPhoto').classList.add('active'); $('wbTabManual').classList.remove('active'); $('wbPhotoWrap').classList.remove('hidden'); $('wbManualWrap').classList.add('hidden'); });
-  $('wbPhotoDrop').addEventListener('click', () => $('wbPhotoInput').click());
-  $('wbPhotoInput').addEventListener('change', async (e) => {
+  const handleWbImg = async (e) => {
     const f = e.target.files && e.target.files[0]; if (!f) return;
     const { dataUrl, base64 } = await compressImageToBase64(f);
     state.wbPickedBase64 = base64; $('wbPhotoPreview').src = dataUrl; $('wbPhotoPreview').classList.remove('hidden');
-  });
+  };
+  $('btnWbCamShoot').addEventListener('click', () => $('wbCamInput').click());
+  $('wbPhotoDrop').addEventListener('click', () => $('wbPhotoInput').click());
+  $('wbCamInput').addEventListener('change', handleWbImg);
+  $('wbPhotoInput').addEventListener('change', handleWbImg);
   $('btnRunScanWb').addEventListener('click', async () => {
     if (!state.wbPickedBase64) return showToast('📘 صوّر الصفحة الأول');
     const targetBlock = state.activeReviewBlock === 'weak' ? 'rev4' : state.activeReviewBlock;

@@ -23,6 +23,58 @@
     <button id="btnCloseLightbox" class="lightbox-close">✕ إغلاق الصورة</button>
   </div>
 
+  <!-- UNIVERSAL ADD MODAL (Manual + Mobile Camera OCR for EVERY section!) -->
+  <div id="uAddModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h2 id="uAddTitle">➕ إضافة جديدة</h2>
+        <button type="button" id="btnCloseUAdd" class="btn btn-sm">✕ إغلاق</button>
+      </div>
+
+      <div id="uAddUnitRow" style="margin-bottom:10px;">
+        <label class="field-label" for="uAddUnitSelect" style="margin-top:0;">الوحدة</label>
+        <select id="uAddUnitSelect" class="input input-ltr"></select>
+      </div>
+
+      <div id="uAddSkillRow" class="hidden" style="margin-bottom:10px;">
+        <label class="field-label" for="uAddSkillSelect" style="margin-top:0;">نوع النص / المهارة</label>
+        <select id="uAddSkillSelect" class="input">
+          <option value="reading">📰 قراءة (읽기)</option>
+          <option value="speaking">💬 محادثة (말하기)</option>
+          <option value="listening">🎧 استماع (듣기)</option>
+          <option value="writing">✍️ كتابة (쓰기)</option>
+          <option value="culture">🇰🇷 ثقافة ونطق (문화/발음)</option>
+          <option value="custom">⭐ ملاحظات إضافية</option>
+        </select>
+      </div>
+
+      <div class="mode-switch">
+        <button type="button" id="uModeCamBtn" class="mode-btn active">📸 بالكاميرا / صورة</button>
+        <button type="button" id="uModeManBtn" class="mode-btn">✍️ كتابة يدوي</button>
+      </div>
+
+      <!-- Camera / Photo OCR Panel -->
+      <div id="uCamPanel">
+        <input id="uCamCaptureInput" type="file" accept="image/*" capture="environment" class="hidden" />
+        <input id="uCamGalleryInput" type="file" accept="image/*" class="hidden" />
+        <div class="cam-btn-row">
+          <button type="button" id="btnUCamShoot" class="cam-pick-btn primary"><span class="ico">📷</span><span>افتح الكاميرا</span></button>
+          <button type="button" id="btnUCamGallery" class="cam-pick-btn"><span class="ico">🖼️</span><span>اختار من الصور</span></button>
+        </div>
+        <img id="uCamPreview" class="photo-preview hidden" alt="معاينة الصورة" />
+        <div id="uCamHint" style="font-size:12px; color:var(--muted); margin-top:7px; line-height:1.5;"></div>
+        <button type="button" id="btnURunOcr" class="btn btn-primary btn-full" style="margin-top:11px;">✨ اقرأ الصورة وأضف بـ Gemini</button>
+        <div id="uCamLoading" class="spinner-box hidden"><div class="spinner"></div><div>Gemini بيقرأ الصورة ويترجمها بالمصري...</div></div>
+      </div>
+
+      <!-- Manual Input Panel (fields tailored per section) -->
+      <div id="uManPanel" class="hidden">
+        <div id="uManFields"></div>
+        <button type="button" id="btnUSaveManual" class="btn btn-primary btn-full" style="margin-top:12px;">💾 حفظ ومزامنة مع Google Drive</button>
+      </div>
+    </div>
+  </div>
+
   <!-- LOCK / SETUP SCREEN -->
   <section id="lockScreen" class="lock-screen hidden">
     <div class="lock-card">
@@ -110,8 +162,12 @@
             <button type="button" id="modeTextBtn" class="mode-btn">📝 لصق الجمل نص</button>
           </div>
           <div id="photoInputWrap">
+            <input id="photoCameraInput" type="file" accept="image/*" capture="environment" class="hidden" />
             <input id="photoFileInput" type="file" accept="image/*" class="hidden" />
-            <div id="photoDrop" class="photo-drop"><span class="big">📸</span><strong>اضغط لتصوير الورقة أو اختيار صورة</strong><span>قراءة وترجمة بـ Gemini في ثانية</span></div>
+            <div class="cam-btn-row">
+              <button type="button" id="btnDictCam" class="cam-pick-btn primary"><span class="ico">📷</span><span>صوّر بالكاميرا</span></button>
+              <button type="button" id="photoDrop" class="cam-pick-btn"><span class="ico">🖼️</span><span>اختار من الصور</span></button>
+            </div>
             <img id="photoPreview" class="photo-preview hidden" alt="معاينة" />
           </div>
           <div id="textInputWrap" class="hidden">
@@ -136,25 +192,25 @@
         </div>
       </section>
 
-      <!-- ==================== TAB 2: LESSONS (كتاب الطالب كامل: كلمات + نصوص + سكريبت + قواعد) ==================== -->
+      <!-- ==================== TAB 2: UNITS (الـ 9 وحدات كاملة: كل وحدة فيها الـ 4 مهارات + الكلمات + القواعد + الورك بوك) ==================== -->
       <section id="viewLessonsBook" class="hidden">
         <div id="sbIndexView">
           <div class="panel-card" style="padding:12px 14px;">
-            <h2 style="margin-bottom:3px;">📖 دروس كتاب الطالب (Student's Book 2B)</h2>
-            <div style="font-size:12px; color:var(--muted);">دروس <strong>-1</strong> فيها (كلمات + محادثة + استماع) • دروس <strong>-2</strong> فيها (كلمات + قراءة 읽기 1&amp;2 + كتابة + ثقافة)!</div>
+            <h2 style="margin-bottom:3px;">📖 وحدات كتاب الطالب (9 وحدات — Student's Book 2B)</h2>
+            <div style="font-size:12px; color:var(--muted);">كل وحدة مضموم فيها الدرسين (1 و 2) بكل الـ 4 مهارات: كلمات + محادثة + استماع + قراءة + كتابة + ثقافة + قواعد + ورك بوك!</div>
           </div>
           <div class="quick-pdfs">
             <a class="pdf-tile primary" href="https://drive.google.com/file/d/1dVn8cNNejPJK0Qz3O13QiWwhSzOQQNyx/view" target="_blank" rel="noopener">📕 Student's Book PDF (بالصوتيات)</a>
             <a class="pdf-tile" href="https://drive.google.com/file/d/18rPnn3aoFdPUtZSdgP8fdsc2SDUcocq4/view" target="_blank" rel="noopener">📗 Grammar Book PDF</a>
           </div>
-          <div class="search-wrap"><input id="sbSearch" class="input" type="search" placeholder="ابحث باسم درس أو كلمة كوري أو مصري..." /></div>
+          <div class="search-wrap"><input id="sbSearch" class="input" type="search" placeholder="ابحث باسم وحدة أو درس أو كلمة كوري أو مصري..." /></div>
           <div id="sbDirectory"></div>
         </div>
 
         <div id="sbLessonView" class="hidden">
           <div class="sheet-header-bar">
-            <button id="btnBackSb" class="btn btn-sm">→ رجوع للدروس</button>
-            <button id="btnJumpLessonSpeaking" class="btn btn-primary btn-sm">🗣️ محادثة الدرس</button>
+            <button id="btnBackSb" class="btn btn-sm">→ رجوع للوحدات</button>
+            <button id="btnJumpLessonSpeaking" class="btn btn-primary btn-sm">🗣️ محادثة الوحدة</button>
           </div>
           <div class="panel-card" id="sbLessonHeader" style="padding:12px 14px;"></div>
 
@@ -166,8 +222,16 @@
           </div>
 
           <div id="sbSubVocab">
+            <button type="button" class="section-add-btn" id="btnAddUnitVocab">➕ إضافة كلمات جديدة للوحدة (يدوي أو بالكاميرا 📸)</button>
             <div id="sbVocabImgs" class="book-img-strip"></div>
-            <div class="edit-hint">💡 اضغط على أي كلمة لتصنيفها: ⚪ عادي ← 🔴 صعبة للمراجعة ← 🟢 متقنة (واضغط على صور الكتاب فوق للتكبير!)</div>
+            <div class="chip-row" id="sbVocabFilterChips">
+              <button class="filter-chip active" data-vf="all">كل الكلمات</button>
+              <button class="filter-chip" data-vf="1">الدرس -1</button>
+              <button class="filter-chip" data-vf="2">الدرس -2</button>
+              <button class="filter-chip" data-vf="custom">⭐ إضافاتي</button>
+              <button class="filter-chip red" data-vf="hard">🔴 الصعب بس</button>
+            </div>
+            <div class="edit-hint">💡 اضغط على أي كلمة لتصنيفها: ⚪ عادي ← 🔴 صعبة للمراجعة ← 🟢 متقنة (واضغط صور الكتاب للتكبير)</div>
             <div class="quiz-pills">
               <button class="btn btn-sm" id="btnVocabHideKr">🙈 إخفاء الكوري</button>
               <button class="btn btn-sm" id="btnVocabHideAr">🙈 إخفاء المصري</button>
@@ -176,34 +240,32 @@
           </div>
 
           <div id="sbSubTexts" class="hidden">
+            <button type="button" class="section-add-btn" id="btnAddUnitText">➕ إضافة نص جديد للوحدة (يدوي أو بالكاميرا 📸)</button>
             <div class="chip-row" id="sbSkillChips">
-              <button class="filter-chip active" data-sk="all">الكل (كل المهارات)</button>
+              <button class="filter-chip active" data-sk="all">الكل (الـ 4 مهارات)</button>
               <button class="filter-chip" data-sk="speaking">💬 محادثة</button>
               <button class="filter-chip" data-sk="listening">🎧 استماع</button>
               <button class="filter-chip" data-sk="reading">📰 قراءة</button>
               <button class="filter-chip" data-sk="writing">✍️ كتابة</button>
               <button class="filter-chip" data-sk="culture">🇰🇷 ثقافة ونطق</button>
+              <button class="filter-chip" data-sk="custom">⭐ إضافاتي</button>
             </div>
-            <div class="edit-hint">💡 النص الكوري بيظهر كامل فوق وتحته الترجمة بالمصري على طول — اضغط <strong>🔴 صعب</strong> لحفظ النص في بنك المراجعة، أو <strong>🔀 سطر بسطر</strong> لو حابب تقسّمه جملة جملة، واضغط على أزرار السيناريو الملونة لتبديل الحوار فورًا!</div>
+            <div class="edit-hint">💡 النص الكوري كامل فوق وتحته الترجمة بالمصري على طول — اضغط <strong>🔴 صعب</strong> لحفظه في بنك المراجعة، أو <strong>🔀 سطر بسطر</strong> لتقسيمه جملة جملة!</div>
             <div class="quiz-pills">
               <button class="btn btn-sm" id="btnSbHideKr">🙈 إخفاء الكوري</button>
               <button class="btn btn-sm" id="btnSbHideAr">🙈 إخفاء المصري</button>
               <button class="btn btn-sm" id="btnSbOnlyHard">🔴 الصعب بس</button>
             </div>
             <div id="sbTextsBox"></div>
-            <div class="panel-card" style="margin-top:10px;">
-              <h2>➕ إضافة جملة أو ملاحظة للدرس ده</h2>
-              <input id="manualLineKr" class="input input-ltr" placeholder="الجملة بالكوري..." style="margin-bottom:7px;" />
-              <input id="manualLineAr" class="input" placeholder="معناها بالمصري..." style="margin-bottom:7px;" />
-              <button id="btnAddManualLine" class="btn btn-full">➕ إضافة وحفظ</button>
-            </div>
           </div>
 
           <div id="sbSubGrammar" class="hidden">
+            <button type="button" class="section-add-btn" id="btnAddUnitGrammar">➕ إضافة قاعدة جديدة للوحدة (يدوي أو بالكاميرا 📸)</button>
             <div id="sbLessonGrammarBox"></div>
           </div>
 
           <div id="sbSubWb" class="hidden">
+            <button type="button" class="section-add-btn" id="btnAddUnitWb">➕ إضافة تمرين ورك بوك للوحدة (يدوي أو بالكاميرا 📸)</button>
             <div id="sbLessonWbBox"></div>
           </div>
         </div>
@@ -223,8 +285,9 @@
           <button class="subtab-btn" data-wbt="quiz">🎯 امتحن نفسك</button>
         </div>
 
-        <!-- WB Sub 1: Exercises by Lesson -->
+        <!-- WB Sub 1: Exercises by Unit -->
         <div id="wbSubExercises">
+          <button type="button" class="section-add-btn" id="btnAddWbExGlobal">➕ إضافة تمرين للورك بوك (يدوي أو بالكاميرا 📸)</button>
           <div class="row-2" style="margin-bottom:10px;">
             <select id="wbLessonSelect" class="input input-ltr"></select>
             <button id="btnWbRevealAll" class="btn btn-sm">👁 إظهار كل الإجابات</button>
@@ -287,8 +350,12 @@
                 <button id="btnSaveCustomQ" class="btn btn-full">➕ إضافة السؤال للاختبار</button>
               </div>
               <div id="wbPhotoWrap" class="hidden">
+                <input id="wbCamInput" type="file" accept="image/*" capture="environment" class="hidden" />
                 <input id="wbPhotoInput" type="file" accept="image/*" class="hidden" />
-                <div id="wbPhotoDrop" class="photo-drop"><span class="big">📘</span><strong>صوّر صفحة تمارين إضافية</strong><span>تحويل تلقائي لأسئلة اختيارات تفاعلية</span></div>
+                <div class="cam-btn-row">
+                  <button type="button" id="btnWbCamShoot" class="cam-pick-btn primary"><span class="ico">📷</span><span>صوّر بالكاميرا</span></button>
+                  <button type="button" id="wbPhotoDrop" class="cam-pick-btn"><span class="ico">🖼️</span><span>اختار من الصور</span></button>
+                </div>
                 <img id="wbPhotoPreview" class="photo-preview hidden" alt="معاينة" />
                 <button id="btnRunScanWb" class="btn btn-primary btn-full" style="margin-top:9px;">✨ استيراد الأسئلة بـ Gemini</button>
                 <div id="wbScanLoading" class="spinner-box hidden"><div class="spinner"></div><div>جاري تحويل الأسئلة...</div></div>
@@ -335,6 +402,8 @@
           </div>
         </div>
 
+        <button type="button" class="section-add-btn" id="btnAddSpeakingGlobal">➕ إضافة سؤال محادثة جديد (يدوي أو بالكاميرا 📸)</button>
+
         <div class="chip-row" id="speakingFilterChips">
           <button class="filter-chip active" data-sf="all">الكل</button>
           <button class="filter-chip" data-sf="rev4">복습 4 (10–12)</button>
@@ -358,6 +427,7 @@
           <h2 style="margin-bottom:3px;">📐 كتاب القواعد (문법과 표현 2B)</h2>
           <div id="grammarStatsSub" style="font-size:12px; color:var(--muted);">35 قاعدة كاملة من الوحدة 10 لـ 18 مشروحة بالمصري</div>
         </div>
+        <button type="button" class="section-add-btn" id="btnAddGrammarGlobal">➕ إضافة قاعدة / ملاحظة جديدة (يدوي أو بالكاميرا 📸)</button>
         <div class="chip-row" id="grammarFilterChips">
           <button class="filter-chip active" data-gf="all">الكل (35)</button>
           <button class="filter-chip" data-gf="rev4">복습 4 (10–12)</button>
@@ -381,6 +451,8 @@
             <button id="btnBankHideKr" class="btn btn-sm">🙈 إخفاء الكوري</button>
           </div>
         </div>
+
+        <button type="button" class="section-add-btn" id="btnAddPhraseGlobal">➕ إضافة عبارة / نقطة مراجعة (يدوي أو بالكاميرا 📸)</button>
 
         <div class="chip-row" id="bankFilterChips">
           <button class="filter-chip red active" data-bf="all">الكل</button>
@@ -422,7 +494,7 @@
 
     <nav class="bottom-nav">
       <button class="nav-item active" data-tab="dictation"><span class="ico">✍️</span><span>الإملاء</span></button>
-      <button class="nav-item" data-tab="lessons"><span class="ico">📖</span><span>الدروس</span></button>
+      <button class="nav-item" data-tab="lessons"><span class="ico">📖</span><span>الوحدات</span></button>
       <button class="nav-item" data-tab="workbook"><span class="ico">📘</span><span>الورك بوك</span></button>
       <button class="nav-item" data-tab="speaking"><span class="ico">🗣️</span><span>المحادثة</span></button>
       <button class="nav-item" data-tab="grammar"><span class="ico">📐</span><span>القواعد</span></button>
